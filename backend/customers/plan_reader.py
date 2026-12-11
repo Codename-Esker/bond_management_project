@@ -1,0 +1,61 @@
+import re
+import subprocess
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+
+def run(*args):
+    result = subprocess.run(args, capture_output=True, timeout=25, check=True)
+    return result.stdout.decode("utf-8", errors="replace")
+
+
+def ocr(path):
+    if "kor" not in run("tesseract", "--list-langs").splitlines():
+        raise OSError("한국어 인식 모델이 없습니다.")
+    return run("tesseract", str(path), "stdout", "-l", "kor+eng")
+
+
+def read_pages(path, pdf):
+    if not pdf:
+        return ocr(path)
+    info = run("pdfinfo", str(path))
+    pages = int(re.search(r"(?m)^Pages:\s+(\d+)", info)[1])
+    if pages > 20:
+        raise ValueError("20쪽을 초과해 자동 인식을 생략했습니다.")
+    parts = []
+    for page in range(1, pages + 1):
+        number = str(page)
+        text = run("pdftotext", "-f", number, "-l", number, "-layout", str(path), "-")
+        if not re.search("[가-힣]{2}", text):
+            prefix = path.parent / "page"
+            run("pdftoppm", "-f", number, "-l", number, "-singlefile", "-scale-to", "2300",
+                "-png", str(path), str(prefix))
+            text = ocr(str(prefix) + ".png")
+        parts.append(text)
+    return "\n".join(parts)
+
+
+def extract_plan(data, pdf):
+    try:
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "input"
+            path.write_bytes(data)
+            text = read_pages(path, pdf)
+    except ValueError:
+        return {}, "PDF 페이지를 확인하세요. 자동 인식은 최대 20쪽입니다."
+    except (OSError, subprocess.SubprocessError, TypeError):
+        return {}, "자동 인식 실패 · 원본, 한국어 OCR 설치 및 PDF 잠금을 확인하세요."
+    # 명시적인 항목명이 있는 값만 사용합니다. 서로 다른 값이 여러 번 나오면 비웁니다.
+    text = re.sub(r"[^\S\n]+", "", text)
+    plan = {}
+    for key, label, unit in [
+        ("monthly", r"(?:월변제금(?:액)?|월변제예정액|월평균변제예정\(?유보\)?액)", "원"),
+        ("months", r"변제기간", "개월"),
+        ("count", r"(?:변제횟수|총변제회차)", "회"),
+        ("total", r"(?:총변제금(?:액)?|총변제예정액|변제예정액의총액)", "원"),
+    ]:
+        matches = re.findall(label + r"[:：]?\s*([0-9][0-9,]*)" + unit, text)
+        values = {int(v.replace(",", "")) for v in matches if len(v) < 24}
+        if len(values) == 1:
+            plan[key] = values.pop()
+    return plan, "자동 인식 · 원본 대조 전" if plan else "인식 가능한 변제 항목 없음"

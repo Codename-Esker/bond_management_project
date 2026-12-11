@@ -1,0 +1,18 @@
+{% extends "admin/base.html" %}
+{% load static %}
+{% block title %}{{ title }} | 채권 관리 시스템{% endblock %}
+{% block dark-mode-vars %}{% endblock %}
+{% block responsive %}
+  {{ block.super }}
+  <link rel="stylesheet" href="{% static 'css/bond-admin.css' %}">
+{% endblock %}
+{% block branding %}
+<div id="site-name"><a href="{% url 'admin:index' %}">
+  <span class="bond-mark" aria-hidden="true"><i></i><i></i><i></i></span> 채권 관리 시스템
+</a><small>관리자</small></div>
+{% endblock %}
+{% block userlinks %}
+  <a href="{% url 'workspace' %}">근무자 화면</a>
+  {% if user.has_usable_password %} / <a href="{% url 'admin:password_change' %}">비밀번호 변경</a>{% endif %}
+  / <form id="logout-form" method="post" action="{% url 'admin:logout' %}">{% csrf_token %}<button type="submit">로그아웃</button></form>
+{% endblock %}

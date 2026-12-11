@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}관리자 로그인 | 채권 관리 시스템{% endblock %}
+{% block content %}
+<main class="entry">
+  <section class="login">
+    <div class="mark" aria-hidden="true"><i></i><i></i><i></i></div>
+    <h1>채권 관리 시스템</h1>
+    <h2>관리자 로그인</h2>
+    <form method="post" action="{{ app_path }}">
+      {% csrf_token %}
+      {% if user.is_authenticated %}<p role="status">관리 권한이 있는 계정으로 로그인해 주세요.</p>{% endif %}
+      {{ form.non_field_errors }}
+      {{ form.username.errors }}
+      <label>아이디 {{ form.username }}</label>
+      {{ form.password.errors }}
+      <label>비밀번호 {{ form.password }}</label>
+      <input type="hidden" name="next" value="{% url 'admin:index' as admin_home %}{% if next == admin_home or not next %}{% url 'workspace' %}{% else %}{{ next }}{% endif %}">
+      <button class="primary" type="submit">로그인</button>
+    </form>
+  </section>
+</main>
+{% endblock %}

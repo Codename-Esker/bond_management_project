@@ -1,0 +1,33 @@
+<dialog id="search-dialog" aria-labelledby="search-title" {% if action == 'search' %}data-initial{% endif %}>
+  <h2 id="search-title">고객 검색</h2>
+  <form method="post" action="{% url 'loan_detail' loan.pk %}">
+    {% csrf_token %}<input type="hidden" name="action" value="search">
+    {{ search.as_p }}
+    <button type="submit">검색</button>
+  </form>
+  {% if results != None %}
+  <div class="matches"><table>
+    <thead><tr><th>회원번호</th><th>이름</th><th>주민번호 앞 6자리</th><th>휴대폰번호</th><th>대출명</th><th>대출금액</th><th>대출잔액</th></tr></thead>
+    <tbody>{% for item in results %}
+      <tr><td><a href="{% url 'loan_detail' item.pk %}">{{ item.customer.member_number }}</a></td>
+      <td>{{ item.customer.name }}</td><td>{{ item.customer.birth_prefix }}</td><td>{{ item.customer.phone }}</td>
+      <td>{{ item.name }}</td><td>{{ item.principal|floatformat:"0g" }}원</td><td>{{ item.balance|floatformat:"0g" }}원</td></tr>
+    {% empty %}<tr><td colspan="7">일치하는 담당 채권이 없습니다.</td></tr>{% endfor %}</tbody>
+  </table></div>
+  {% endif %}
+  <form method="dialog"><button>닫기</button></form>
+</dialog>
+<dialog id="credit-dialog" aria-labelledby="credit-title">
+  <h2 id="credit-title">신용정보 조회</h2>
+  <div class="report-body" data-url="{% url 'credit_report' loan.pk %}" aria-live="polite"></div>
+  <form method="dialog"><button>닫기</button></form>
+</dialog>
+<dialog id="edit-dialog" aria-labelledby="edit-title" {% if action == 'edit' %}data-initial{% endif %}>
+  <h2 id="edit-title">고객 정보 수정</h2>
+  <p>{{ loan.customer.name }} · {{ loan.customer.member_number }}</p>
+  <form method="post" action="{% url 'loan_detail' loan.pk %}">
+    {% csrf_token %}<input type="hidden" name="action" value="edit">
+    {{ form.as_p }}
+    <button type="submit">저장</button> <button type="button" data-close>취소</button>
+  </form>
+</dialog>

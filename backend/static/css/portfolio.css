@@ -1,0 +1,18 @@
+.portfolio {font-size:16px}
+.portfolio .filters,.portfolio .choices {display:flex; align-items:center; gap:14px; flex-wrap:wrap; margin:16px 0}
+.portfolio .filters label {display:flex; align-items:center; gap:8px}
+.portfolio .filters input {width:clamp(150px,28vw,320px)}
+.portfolio select {padding:8px; border:1px solid var(--line); border-radius:6px; background:#fffcf8; font:inherit}
+.portfolio fieldset {margin:18px 0 24px; padding:16px; border:1px solid var(--line); border-radius:8px; background:#fcf8f0}
+.portfolio legend,.portfolio h2 {font-weight:bold}
+.portfolio fieldset p {margin:0}
+.portfolio input[type=checkbox] {width:17px;height:17px;vertical-align:middle;accent-color:var(--brown)}
+.portfolio button:disabled {opacity:.55}
+.portfolio .grid-scroll {overflow:auto; max-height:64vh; border:1px solid var(--line); border-radius:6px; margin-top:8px}
+.portfolio table {border-spacing:0; white-space:nowrap; width:100%; font-size:14px; background:#fffcf8}
+.portfolio th,.portfolio td {padding:9px 12px; text-align:left; border-bottom:1px solid #ded3c4}
+.portfolio th {position:sticky;top:0;background:#ede4d8}
+.portfolio tbody tr:hover {background:#f7eedf}
+
+.portfolio .open-desk {display:flex;justify-content:flex-end;align-items:center;gap:14px;margin-top:16px}
+.portfolio .filters input {width:clamp(120px,13vw,210px)}

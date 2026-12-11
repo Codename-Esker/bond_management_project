@@ -1,0 +1,51 @@
+{% extends "customers/work_base.html" %}
+{% load static %}
+{% block title %}{{ title }} | 채무재조정{% endblock %}
+{% block work %}
+<link rel="stylesheet" href="{% static 'css/adjustment.css' %}?v=capture1">
+<div class="adjustment">
+<a href="{% url 'loan_detail' loan.pk %}">← 채권 상세</a>
+<h1>채무재조정</h1><p>{{ loan.customer.name }} · {{ loan.customer.member_number }} · {{ loan.name }}</p>
+<nav>{% for key,label in types %}<a href="{% url 'adjustment' loan.pk key %}" {% if kind == key %}aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}</nav>
+{% for message in messages %}<p role="status">{{ message }}</p>{% endfor %}
+<section><h2>{{ title }} 사건번호</h2>
+<form method="post">{% csrf_token %}<input type="hidden" name="action" value="note">{{ consultation.as_p }}<button>번호 저장</button></form>
+<p>
+{% if kind == 'recovery' %}
+  <a href="https://cyber.ccrs.or.kr/" target="_blank" rel="noopener noreferrer">사이버상담부 열기 ↗</a> ·
+  <a href="https://www.ccrs.or.kr/" target="_blank" rel="noopener noreferrer">신용회복위원회 홈페이지 ↗</a>
+{% else %}
+  <a href="https://ssgo.scourt.go.kr/ssgo/index.on" target="_blank" rel="noopener noreferrer">법원사건 조회하기 ↗</a>
+{% endif %}
+</p></section>
+<section><h2>스캔 서류 보관</h2>
+<form method="post" enctype="multipart/form-data">{% csrf_token %}<input type="hidden" name="action" value="scan">{{ scan.as_p }}<button>서류 보관{% if kind == 'rehab' %} 및 변제정보 인식{% endif %}</button></form>
+{% for doc in files %}
+<article class="archive-entry">
+  <p><strong>{{ doc.filename }}</strong> · {{ doc.uploaded|date:"Y.m.d H:i" }} · {{ doc.status }}</p>
+  <iframe loading="lazy" title="{{ doc.filename }} 원본 미리보기" src="{% url 'case_scan' loan.pk doc.pk %}?view=1"></iframe>
+  <a href="{% url 'case_scan' loan.pk doc.pk %}?view=1" target="_blank" rel="noopener">원본 크게 보기</a> · <a href="{% url 'case_scan' loan.pk doc.pk %}">다운로드</a>
+  {% if doc.plan %}<p>{% include "customers/plan_values.html" with plan=doc.plan %}</p>{% endif %}
+</article>{% empty %}<p>보관된 서류가 없습니다.</p>{% endfor %}</section>
+<section><h2>사건진행사항</h2>
+<form id="capture-form" method="post" enctype="multipart/form-data">
+  {% csrf_token %}<input type="hidden" name="action" value="capture">
+  <div tabindex="0" id="paste-area">공식 사이트에서 조회한 결과를 캡처한 뒤 여기를 클릭하고 Ctrl + V를 누르세요.</div>
+  {{ capture.as_p }}
+  <img id="capture-preview" alt="저장할 조회 결과" hidden>
+  <p id="capture-status" role="status"></p>
+  <button>조회 결과 저장</button>
+</form>
+{% for doc in captures %}
+<article class="archive-entry">
+  <p><strong>{{ doc.uploaded|date:"Y.m.d H:i" }} 저장</strong>
+  {% if doc.case_reference %} · {{ doc.case_reference }}{% endif %}
+  {% if doc.receipt_date %} · 접수일 {{ doc.receipt_date|date:"Y.m.d" }}{% endif %}</p>
+  <a href="{% url 'case_scan' loan.pk doc.pk %}?view=1" target="_blank" rel="noopener" title="원본 크게 보기">
+    <img loading="lazy" src="{% url 'case_scan' loan.pk doc.pk %}?view=1" alt="{{ doc.filename }} 조회 결과"></a>
+  <a href="{% url 'case_scan' loan.pk doc.pk %}">원본 다운로드</a>
+</article>{% empty %}<p>저장된 조회 결과 이미지가 없습니다.</p>{% endfor %}
+{% for event in events %}<p><strong>{{ event.event_date|date:"Y.m.d" }}</strong> · {{ event.detail|linebreaksbr }}</p>{% endfor %}
+</section></div>
+<script defer src="{% static 'js/case-capture.js' %}"></script>
+{% endblock %}

@@ -1,0 +1,18 @@
+<p><strong>모의 채무보고서</strong> · 포트폴리오용 가상 자료</p>
+<h3>{{ loan.customer.name }} <small>{{ loan.customer.member_number }}</small></h3>
+<p>생년월일(6자리) {{ loan.customer.birth_prefix }}</p>
+<h4>현재 선택한 자사 채권</h4>
+<p>{{ loan.name }} · 잔액 {{ loan.balance|floatformat:"0g" }}원 · {{ stage }}{% if days != None %} · 연체 {{ days }}일{% endif %}</p>
+<h4>타기관 채무 내역</h4>
+{% if report %}
+<p>자료 기준일 {{ report.as_of|date:"Y.m.d" }}</p>
+<p><strong>총 {{ debts|length }}건 · 잔액 {{ total|floatformat:"0g" }}원</strong>
+  · 연체 {{ late_count }}건 ({{ late_amount|floatformat:"0g" }}원)</p>
+{% if debts %}
+<div class="matches"><table>
+<thead><tr><th>금융기관</th><th>대출 구분</th><th>잔액</th><th>연체금액</th><th>상태</th></tr></thead>
+<tbody>{% for debt in debts %}<tr><td>{{ debt.lender }}</td><td>{{ debt.product }}</td>
+<td>{{ debt.balance|floatformat:"0g" }}원</td><td>{{ debt.overdue|floatformat:"0g" }}원</td>
+<td>{% if debt.overdue %}연체{% else %}정상{% endif %}</td></tr>{% endfor %}</tbody></table></div>
+{% else %}<p>기준일 현재 타기관 대출이 없습니다.</p>{% endif %}
+{% else %}<p>조회 자료 없음 · 이 고객의 타기관 채무 현황을 확인할 수 없습니다.</p>{% endif %}

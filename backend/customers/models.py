@@ -1,0 +1,129 @@
+from zoneinfo import ZoneInfo
+
+from django.conf import settings
+from django.db import models, transaction
+from django.utils import timezone
+
+
+class MemberSequence(models.Model):
+    year = models.PositiveIntegerField(primary_key=True)
+    last_number = models.PositiveIntegerField(default=0)
+
+
+def issue_member_number():
+    year = timezone.localdate(timezone=ZoneInfo("Asia/Seoul")).year
+    with transaction.atomic():
+        sequence, _ = MemberSequence.objects.get_or_create(year=year)
+        while True:
+            MemberSequence.objects.filter(pk=year).update(last_number=models.F("last_number") + 1)
+            sequence.refresh_from_db()
+            if sequence.last_number > 99999999:
+                raise ValueError("올해 발급 가능한 회원번호를 모두 사용했습니다.")
+            number = f"{year % 100:02d}-{sequence.last_number:08d}"
+            if not Customer.objects.filter(member_number=number).exists():
+                return number
+
+
+class Customer(models.Model):
+    member_number = models.CharField("회원번호", max_length=30, unique=True)
+    name = models.CharField("이름", max_length=60)
+    birth_prefix = models.CharField("주민등록번호 앞 6자리", max_length=6)
+    phone = models.CharField("휴대폰 번호", max_length=13)
+    address = models.CharField("집주소", max_length=200, blank=True)
+    company = models.CharField("직장명", max_length=100, blank=True)
+    work_address = models.CharField("직장주소", max_length=200, blank=True)
+    bank_name = models.CharField("주거래은행", max_length=60, blank=True)
+    account_number = models.CharField("계좌번호", max_length=40, blank=True)
+    work_phone = models.CharField("직장 유선번호", max_length=30, blank=True)
+
+    def save(self, *args, **kwargs):
+        if self._state.adding and not self.member_number:
+            with transaction.atomic():
+                self.member_number = issue_member_number()
+                return super().save(*args, **kwargs)
+        return super().save(*args, **kwargs)
+
+    def __str__(self):
+        return f"{self.member_number} · {self.name}"
+
+
+class Loan(models.Model):
+    primary_owner = models.ForeignKey(
+        settings.AUTH_USER_MODEL, verbose_name="정담당자", related_name="primary_loans",
+        on_delete=models.SET_NULL, null=True, blank=True,
+    )
+    secondary_owner = models.ForeignKey(
+        settings.AUTH_USER_MODEL, verbose_name="부담당자", related_name="secondary_loans",
+        on_delete=models.SET_NULL, null=True, blank=True,
+    )
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=~models.Q(primary_owner=models.F("secondary_owner")),
+                name="different_loan_owners",
+            )
+        ]
+
+    customer = models.ForeignKey(Customer, on_delete=models.PROTECT, related_name="loans")
+    name = models.CharField("대출명", max_length=80)
+    principal = models.PositiveBigIntegerField("대출금액")
+    balance = models.PositiveBigIntegerField("대출잔액")
+    start_date = models.DateField("대출일자")
+    due_date = models.DateField("만기일자")
+    payment_day = models.PositiveSmallIntegerField("약정일")
+    overdue_days = models.PositiveSmallIntegerField("연체일수 예시", default=0)
+    repayment = models.CharField("상환방식", max_length=50)
+    installment = models.PositiveBigIntegerField("납입금액")
+    unpaid_due = models.DateField("최초 미납 약정일", null=True, blank=True)
+
+
+class AccountStatement(models.Model):
+    loan = models.OneToOneField(Loan, on_delete=models.CASCADE, related_name="statement")
+    account = models.CharField("가상계좌 식별자", max_length=80, unique=True)
+    checked_at = models.DateTimeField("입금 확인 시각")
+    charges = models.JSONField("전체 약정 회차")
+    deposits = models.JSONField("확정 입금내역")
+
+
+class DemoCreditReport(models.Model):
+    customer = models.OneToOneField(Customer, on_delete=models.CASCADE)
+    as_of = models.DateField("모의 보고서 기준일")
+
+
+class DemoExternalDebt(models.Model):
+    report = models.ForeignKey(DemoCreditReport, related_name="debts", on_delete=models.CASCADE)
+    lender = models.CharField("가상 금융기관", max_length=60)
+    product = models.CharField("대출 구분", max_length=50)
+    balance = models.PositiveBigIntegerField("잔액")
+    overdue = models.PositiveBigIntegerField("연체금액", default=0)
+
+
+class Adjustment(models.Model):
+    TYPES = (("rehab", "개인회생"), ("bankruptcy", "파산"), ("recovery", "신용회복"))
+    loan = models.ForeignKey(Loan, on_delete=models.CASCADE, related_name="adjustments")
+    kind = models.CharField(max_length=16, choices=TYPES)
+    reference = models.CharField("사건번호 / 접수번호", max_length=100, blank=True)
+    note = models.TextField("구두 상담 내용", blank=True)
+
+    class Meta:
+        unique_together = ("loan", "kind")
+
+
+class CaseProgress(models.Model):
+    case = models.ForeignKey(Adjustment, on_delete=models.CASCADE, related_name="events")
+    event_date = models.DateField("진행일")
+    detail = models.TextField("기관에서 확인한 진행 내용")
+    recorded_at = models.DateTimeField(auto_now_add=True)
+
+
+class CaseScan(models.Model):
+    case = models.ForeignKey(Adjustment, on_delete=models.CASCADE, related_name="scans")
+    filename = models.CharField(max_length=255)
+    original = models.BinaryField()
+    uploaded = models.DateTimeField(auto_now_add=True)
+    status = models.CharField(max_length=150)
+    plan = models.JSONField(default=dict)
+    is_capture = models.BooleanField(default=False)
+    case_reference = models.CharField(max_length=100, blank=True)
+    receipt_date = models.DateField(null=True, blank=True)

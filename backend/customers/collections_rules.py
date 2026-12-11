@@ -1,0 +1,65 @@
+from datetime import date, timedelta
+from functools import lru_cache
+
+import holidays
+from django.utils import timezone
+
+
+@lru_cache(maxsize=128)
+def closed_dates(year):
+    return frozenset(holidays.KR(years=year, observed=True))
+
+
+def is_business_day(day):
+    return day.weekday() < 5 and day not in closed_dates(day.year)
+
+
+def overdue_status(unpaid_due, today, balance):
+    if balance == 0:
+        return 0, "상환 완료"
+    if unpaid_due is None:
+        return None, "미납일 미등록"
+    if today <= unpaid_due:
+        return 0, "납입 예정"
+
+    first_day = unpaid_due + timedelta(days=1)
+    if not is_business_day(unpaid_due):
+        while first_day <= today and not is_business_day(first_day):
+            first_day += timedelta(days=1)
+    if today < first_day:
+        return 0, "연체 시작 전"
+
+    days = (today - first_day).days + 1
+    # 업무 검토 단계에는 기존 7·15·60영업일 기준을 적용합니다.
+    business_days = 0
+    for offset in range(days):
+        if is_business_day(first_day + timedelta(days=offset)):
+            business_days += 1
+            if business_days == 60:
+                return days, "법조치 검토"
+    if business_days >= 15:
+        return days, "기한이익상실 검토"
+    if business_days >= 7:
+        return days, "독촉장 검토"
+    return days, "초기 연체"
+
+
+def payment_status(loan, today):
+    if loan.balance == 0:
+        return 0, "상환 완료"
+    statement = getattr(loan, "statement", None)
+    if statement is None or timezone.localdate(statement.checked_at) != today:
+        return None, "입금 확인 대기"
+
+    # 채권 전용 계좌의 확정 입금액을 오래된 약정 회차부터 충당합니다.
+    available = sum(item["amount"] for item in statement.deposits)
+    for charge in statement.charges:
+        due = date.fromisoformat(charge["due"])
+        if due > today:
+            break
+        available -= charge["amount"]
+        if available < 0:
+            if due == today:
+                return 0, "오늘 납입 예정"
+            return overdue_status(due, today, loan.balance)
+    return 0, "미납 없음"

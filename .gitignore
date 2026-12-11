@@ -1,0 +1,26 @@
+.venv/
+__pycache__/
+*.py[cod]
+db.sqlite3
+.env
+cat >> .gitignore <<'EOF'
+
+# Python 가상환경 및 캐시
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+
+# 로컬 DB 및 환경 설정
+*.sqlite3
+*.sqlite3-*
+.env
+.env.*
+!.env.example
+
+# 업로드 서류 및 작업용 압축 파일
+media/
+uploads/
+*.zip
+*:Zone.Identifier
+EOF

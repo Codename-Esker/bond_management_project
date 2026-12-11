@@ -1,0 +1,14 @@
+.adjustment { max-width: 880px; margin: auto; }
+.adjustment nav { display: flex; flex-wrap: wrap; gap: .5rem; }
+.adjustment nav a { padding: .55rem 1rem; border: 1px solid var(--line); border-radius: 5px; text-decoration: none; }
+.adjustment nav a[aria-current] { background: var(--brown); color: white; }
+.adjustment section { margin: 1em 0; padding: 1em; border: 1px solid var(--line); border-radius: 8px; background: #fbf7f1; }
+.adjustment h2 { font-size: 1.15em; }
+.adjustment textarea { width: 100%; font: inherit; }
+.adjustment label { display: block; margin-bottom: 4px; }
+.adjustment .errorlist { color: #902519; }
+#paste-area { border: 2px dashed var(--line); background: #f6f0e7; padding: 1.3em; border-radius: 8px; cursor: text; }
+#paste-area:focus { outline: 2px solid var(--brown); }
+.archive-entry { border-top: 1px solid var(--line); margin-top: 1em; padding-block: .6em; }
+.archive-entry iframe { display: block; width: 100%; height: min(65vh, 640px); border: 1px solid var(--line); background: white; }
+.archive-entry img, #capture-preview { max-width: 100%; max-height: 65vh; object-fit: contain; }

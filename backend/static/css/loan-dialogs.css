@@ -1,0 +1,14 @@
+.identity span { display: inline-flex; align-items: center; gap: .5em; }
+.identity button, .panels h2 button { padding: .35em .65em; font-size: .8rem; vertical-align: middle; }
+.identity svg { display: block; }
+.detail dialog { box-sizing: border-box; width: min(460px, 94vw); max-height: 88vh; overflow: auto; color: var(--ink); background: #fbf7f1; border: 1px solid var(--line); border-radius: 10px; padding: 22px; }
+.detail dialog::backdrop { background: rgb(50 35 25 / 45%); }
+#search-dialog { width: min(850px,94vw); }
+.detail dialog h2 { font-size: 1.3rem; }
+.detail dialog label { display: block; margin-bottom: 3px; }
+.detail dialog select { font: inherit; padding: .3em; }
+.detail dialog form[method="dialog"] { margin-top: 1em; }
+.detail .matches { overflow: auto; margin-top: 1em; max-height: 40vh; }
+.matches table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+.matches td, .matches th { padding: .5em; border-bottom: 1px solid var(--line); white-space: nowrap; text-align: left; }
+.detail .errorlist { color: #932c17; }

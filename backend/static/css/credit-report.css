@@ -1,0 +1,4 @@
+.detail #credit-dialog { width: min(740px, 94vw); }
+.report-body h4 { padding: .55em .7em; background: #eae1d6; margin: 1em 0 .4em; }
+.report-body p { margin: .55em 0; }
+.report-body h3 small { font-weight: normal; font-size: .85em; }

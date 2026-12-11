@@ -1,0 +1,65 @@
+{% extends "customers/work_base.html" %}
+{% load static %}
+{% block title %}채권 조회 | 채권 관리 시스템{% endblock %}
+{% block work %}
+<link rel="stylesheet" href="{% static 'css/portfolio.css' %}?v=search">
+<section class="portfolio">
+<h1>{% if admin_mode %}전체 채권 조회{% else %}내 담당 채권{% endif %}</h1>
+{% for message in messages %}<p role="status">{{ message }}</p>{% endfor %}
+<form class="filters" method="post">
+  {% csrf_token %}
+  {% for key,label,value in criteria %}
+    <label>{{ label }} <input type="search" name="{{ key }}" value="{{ value }}"{% if key == 'birth' %} placeholder="앞 6자리" inputmode="numeric" maxlength="6" pattern="[0-9]{1,6}"{% endif %}></label>
+  {% endfor %}
+  {% for key,label,value in owners %}
+    <label>{{ label }} <select name="{{ key }}"><option value="">전체</option><option value="none" {% if value == 'none' %}selected{% endif %}>미배정</option>
+    {% for w in workers %}<option value="{{ w.pk }}" {% if value == w.pk|stringformat:"s" %}selected{% endif %}>{% firstof w.get_full_name w.username %}</option>{% endfor %}</select></label>
+  {% endfor %}
+  <button name="action" value="search">조회</button><a href="{% url 'workspace' %}">초기화</a>
+</form>
+<form method="post">
+{% csrf_token %}
+{% for key,label,value in criteria %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}
+{% for key,label,value in owners %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}
+<h2>조회 목록 <small>{{ loans|length }}건</small></h2>
+<div class="grid-scroll" tabindex="0" aria-label="채권 조회 표">
+<table><thead><tr><th><input type="checkbox" id="all" aria-label="조회된 채권 전체 선택"></th>
+<th>회원번호</th><th>이름</th><th>주민등록번호</th><th>대출명</th><th>대출금액</th><th>대출잔액</th><th>정담당자</th><th>부담당자</th><th>대출일자</th><th>만기일자</th><th>약정일</th><th>연체일수</th><th>업무 단계</th><th>입금 확인 시각</th><th>상환방식</th><th>납입금액</th><th>개인회생</th></tr></thead>
+<tbody>{% for loan in loans %}<tr>
+<td><input type="checkbox" name="loans" value="{{ loan.pk }}" aria-label="{{ loan.customer.member_number }} {{ loan.name }} 선택"></td>
+<td><a href="{% url 'loan_detail' loan.pk %}">{{ loan.customer.member_number }}</a></td><td>{{ loan.customer.name }}</td><td>{{ loan.customer.birth_prefix }}-*******</td>
+<td>{{ loan.name }}</td><td>{{ loan.principal|floatformat:"0g" }}원</td><td>{{ loan.balance|floatformat:"0g" }}원</td>
+<td>{% firstof loan.primary_owner.get_full_name loan.primary_owner.username "미배정" %}</td><td>{% firstof loan.secondary_owner.get_full_name loan.secondary_owner.username "미배정" %}</td>
+<td>{{ loan.start_date|date:"Y.m.d" }}</td><td>{{ loan.due_date|date:"Y.m.d" }}</td><td>{{ loan.payment_day }}일</td><td>{% if loan.days == None %}—{% else %}{{ loan.days }}일{% endif %}</td>
+<td>{{ loan.stage }}</td><td>{{ loan.statement.checked_at|date:"Y.m.d H:i"|default:"자료 대기" }}</td><td>{{ loan.repayment }}</td><td>{{ loan.installment|floatformat:"0g" }}원</td>
+<td>{% if loan.plan %}{% include "customers/plan_values.html" with plan=loan.plan %} (원본 대조 전){% else %}등록된 변제 정보 없음{% endif %}</td></tr>
+{% empty %}<tr><td colspan="18">조회된 채권이 없습니다.</td></tr>{% endfor %}</tbody></table></div>
+<div class="open-desk"><output id="counts">선택 0건</output> <button name="action" value="open" id="open-desk">채권관리</button></div>
+{% if admin_mode %}
+<fieldset><legend>선택 채권 담당자 지정</legend>
+<label>정담당자 <select name="new_primary"><option value="">기존 배정 유지</option><option value="none">미배정</option>{% for w in employees %}<option value="{{ w.pk }}">{% firstof w.get_full_name w.username %} ({{ w.username }})</option>{% endfor %}</select></label>
+<label>부담당자 <select name="new_secondary"><option value="">기존 배정 유지</option><option value="none">미배정</option>{% for w in employees %}<option value="{{ w.pk }}">{% firstof w.get_full_name w.username %} ({{ w.username }})</option>{% endfor %}</select></label>
+<button name="action" value="assign" id="assign">담당자 지정</button>
+</fieldset>{% endif %}
+</form>
+{% if admin_mode %}{% include "customers/daily_recovery.html" %}{% endif %}
+</section>
+<script>
+const allLoans = document.querySelector('#all');
+const rows = Array.from(document.querySelectorAll('input[name="loans"]'));
+const openDesk = document.querySelector('#open-desk');
+function selectionChanged() {
+  const selected = rows.filter(row => row.checked).length;
+  allLoans.checked = selected > 0 && selected === rows.length;
+  allLoans.indeterminate = selected > 0 && selected < rows.length;
+  openDesk.disabled = selected === 0;
+  const assign = document.querySelector('#assign');
+  if (assign) assign.disabled = !selected || !(assign.form.elements.new_primary.value || assign.form.elements.new_secondary.value);
+  document.querySelector('#counts').textContent = '선택 ' + selected + '건';
+}
+allLoans.addEventListener('change', () => rows.forEach(row => { row.checked = allLoans.checked; }));
+openDesk.form.addEventListener('change', selectionChanged);
+window.addEventListener('pageshow', selectionChanged);
+selectionChanged();
+</script>
+{% endblock %}

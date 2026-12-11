@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block content %}
+<header><strong><span class="mark small" aria-hidden="true"><i></i><i></i><i></i></span> 채권 관리 시스템</strong>
+  <a href="{% url 'workspace' %}" style="color:inherit">채권 조회</a><span>{% if user.is_superuser %}관리자{% else %}근무자{% endif %}</span><form method="post" action="{% url 'logout' %}">{% csrf_token %}<button>로그아웃</button></form>
+</header>
+<main class="work">
+{% block work %}{% endblock %}
+</main>
+{% endblock %}

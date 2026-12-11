@@ -1,0 +1,85 @@
+{% extends "customers/work_base.html" %}
+{% load static %}
+{% block title %}채권 상세 | 채권 관리 시스템{% endblock %}
+{% block work %}
+<link rel="stylesheet" href="{% static 'css/loan-desk.css' %}?v=compact2">
+<link rel="stylesheet" href="{% static 'css/loan-dialogs.css' %}">
+<link rel="stylesheet" href="{% static 'css/credit-report.css' %}">
+<link rel="stylesheet" href="{% static 'css/notice.css' %}">
+<div class="desk">
+  <aside class="rail">
+    <h2>채권 목록 <small>{{ loans|length }}건</small></h2>
+    <nav aria-label="담당 채권">
+      <table aria-label="배정된 채권 목록">
+        <thead><tr>
+<th scope="col"><button type="button" data-column="0">회원번호</button></th>
+<th scope="col"><button type="button" data-column="1">이름</button></th>
+<th scope="col"><button type="button" data-column="2">대출금액</button></th>
+<th scope="col"><button type="button" data-column="3">대출잔액</button></th>
+        </tr></thead>
+        <tbody>
+          {% for item in loans %}
+          <tr {% if item.pk == loan.pk %}class="selected"{% endif %}>
+            <td><a href="{% url 'loan_detail' item.pk %}" {% if item.pk == loan.pk %}aria-current="page"{% endif %}>{{ item.customer.member_number }}</a></td>
+            <td>{{ item.customer.name }}</td>
+            <td>{{ item.principal|floatformat:"0g" }}원</td><td>{{ item.balance|floatformat:"0g" }}원</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </nav>
+  </aside>
+  <section class="detail">
+    <div class="detail-heading"><h1>채권 상세</h1>
+      {% if loan %}<div class="owners">
+        <span>정담당자 <b>{% firstof loan.primary_owner.get_full_name loan.primary_owner.username "미배정" %}</b></span>
+        <span>부담당자 <b>{% firstof loan.secondary_owner.get_full_name loan.secondary_owner.username "미배정" %}</b></span>
+      </div>{% endif %}
+    </div>
+    {% if loan %}
+  {% for message in messages %}<p role="status">{{ message }}</p>{% endfor %}
+  <div class="identity">
+    <span>회원번호 <strong>{{ loan.customer.member_number }}</strong>
+      <button type="button" data-open="search-dialog" aria-label="고객 검색" title="고객 검색"><svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="8" cy="8" r="5"/><path d="m12 12 6 6"/></svg></button>
+    </span>
+    <span>이름 <strong>{{ loan.customer.name }}</strong></span>
+    <span>주민등록번호 <strong>{{ loan.customer.birth_prefix }} - *******</strong></span>
+  </div>
+  <div class="panels">
+    <section><h2>채권 정보 <button type="button" data-open="credit-dialog">자세히</button></h2><dl>
+        <div><dt>대출명</dt><dd>{{ loan.name }}</dd></div>
+        <div><dt>대출금액</dt><dd>{{ loan.principal|floatformat:"0g" }}원</dd></div>
+        <div><dt>대출잔액</dt><dd>{{ loan.balance|floatformat:"0g" }}원</dd></div>
+        <div><dt>대출일자</dt><dd>{{ loan.start_date|date:"Y.m.d" }}</dd></div>
+        <div><dt>만기일자</dt><dd>{{ loan.due_date|date:"Y.m.d" }}</dd></div>
+        <div><dt>약정일</dt><dd>{{ loan.payment_day }}일</dd></div>
+        <div><dt>연체일수</dt><dd>{% if days == None %}—{% else %}{{ days }}일{% endif %}</dd></div>
+        <div><dt>업무 단계</dt><dd>{{ stage }}</dd></div>
+        <div><dt>입금 확인 시각</dt><dd>{{ loan.statement.checked_at|date:"Y.m.d H:i"|default:"자료 대기" }}</dd></div>
+        <div><dt>상환방식</dt><dd>{{ loan.repayment }}</dd></div>
+        <div><dt>납입금액</dt><dd>{{ loan.installment|floatformat:"0g" }}원</dd></div>
+        <div style="grid-column:1/-1"><dt>개인회생</dt><dd>{% if latest_plan %}
+          {% include "customers/plan_values.html" with plan=latest_plan.plan %}
+          <small>자동 인식 · 원본 대조 전 · <a href="{% url 'case_scan' loan.pk latest_plan.pk %}">{{ latest_plan.filename }}</a></small>
+          {% else %}등록된 변제 정보 없음{% endif %}</dd></div>
+    </dl></section>
+    <section><h2>고객 정보 <button type="button" data-open="edit-dialog">고객 정보 수정</button></h2><dl>
+        <div><dt>휴대폰번호</dt><dd><span class="phone">{{ loan.customer.phone }}<button type="button" disabled aria-label="전화기 연동 예정" title="전화기 연동 예정">☎</button></span></dd></div>
+        <div><dt>집주소</dt><dd>{{ loan.customer.address }}</dd></div>
+        <div><dt>직장명</dt><dd>{{ loan.customer.company }}</dd></div>
+        <div><dt>직장주소</dt><dd>{{ loan.customer.work_address }}</dd></div>
+        <div><dt>주거래은행</dt><dd>{{ loan.customer.bank_name|default:"미등록" }}</dd></div>
+        <div><dt>계좌번호</dt><dd>{{ loan.customer.account_number|default:"미등록" }}</dd></div>
+        <div><dt>직장 유선번호</dt><dd>{{ loan.customer.work_phone }}</dd></div>
+    </dl></section>
+  </div>
+  {% include "customers/loan_dialogs.html" %}
+  <div class="actions">
+    <button type="button" data-open="credit-dialog">신용정보조회</button><a class="notice-link" href="{% url 'notice_preview' loan.pk %}" target="_blank" rel="noopener">문서발송</a><a class="notice-link" href="{% url 'adjustment' loan.pk 'rehab' %}">채무재조정</a>
+  </div>
+    {% else %}<p>현재 배정된 채권이 없습니다.</p>{% endif %}
+  </section>
+</div>
+<script defer src="{% static 'js/loan-desk.js' %}?v=compact2"></script>
+<script defer src="{% static 'js/loan-dialogs.js' %}?v=report1"></script>
+{% endblock %}

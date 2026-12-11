@@ -1,0 +1,4 @@
+{% if plan.monthly != None %}월 변제금 {{ plan.monthly|floatformat:"0g" }}원 {% endif %}
+{% if plan.months != None %}· 변제기간 {{ plan.months }}개월 {% endif %}
+{% if plan.count != None %}· 변제횟수 {{ plan.count }}회 {% endif %}
+{% if plan.total != None %}· 총 변제금 {{ plan.total|floatformat:"0g" }}원 {% endif %}

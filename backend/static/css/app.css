@@ -1,0 +1,68 @@
+:root {
+  --ink: #39291f;
+  --brown: #533422;
+  --line: #ad9984;
+  --paper: #f7f1e8;
+  --serif: "Batang", "Noto Serif CJK KR", serif;
+}
+* { box-sizing: border-box; }
+body { margin: 0; color: var(--ink); background: var(--paper); font-family: "Malgun Gothic", sans-serif; }
+h1, h2, dl, dd { margin: 0; }
+input, button { font: inherit; color: inherit; }
+input { min-width: 0; width: 100%; border: 1px solid var(--line); border-radius: 6px; padding: .55em .8em; background: #fffcf8; }
+button { border: 0; border-radius: 6px; background: var(--brown); color: white; padding: .55em .9em; }
+button:enabled { cursor: pointer; }
+:focus-visible { outline: 3px solid #967442; outline-offset: 2px; }
+.entry { min-height: 100svh; display: grid; place-items: center; padding: 36px 20px; position: relative; background: repeating-linear-gradient(90deg,#f8f1e6 0 2px,#f5ecdf 3px); }
+.entry::before { content: ""; position: absolute; inset: 2.8%; border: 4px double #bda78e; pointer-events: none; }
+.login { position: relative; width: min(66vw, 880px); padding: clamp(22px,3vw,54px); text-align: center; border: 2px solid var(--line); border-radius: 22px; background: #fcf6ec; font-family: var(--serif); }
+.mark { display: inline-flex; align-items: end; gap: 5px; height: 54px; }
+.mark i { display: block; width: 14px; background: currentColor; height: 42%; clip-path: polygon(0 20%,60% 0,100% 10%,100% 100%,0 100%); }
+.mark i:nth-child(2) { height: 72%; }
+.mark i:nth-child(3) { height: 100%; }
+.login h1 { font-size: clamp(32px,4.5vw,66px); margin: .15em 0 .35em; }
+.login h2 { font-size: clamp(22px,2.5vw,37px); border-top: 1px solid var(--line); width: 78%; margin: auto; padding: .6em 0; }
+.login label { display: grid; grid-template-columns: 19% 1fr; align-items: center; text-align: left; font-size: clamp(16px,1.8vw,26px); font-weight: bold; margin: .6em 0; }
+.login input { font-weight: normal; }
+.primary { width: 100%; font-size: clamp(22px,2.4vw,34px); margin-top: .45em; font-weight: bold; }
+header { display: flex; align-items: center; gap: 16px; padding: 12px 3%; background: #412b1f; color: white; }
+header strong { flex: 1; font-size: clamp(19px,2vw,30px); }
+.small { height: 24px; gap: 2px; }
+.small i { width: 7px; }
+header button { border: 1px solid #bda78e; font-size: 14px; }
+.work { max-width: 1680px; margin: auto; padding: 1.8vw 2.6vw; font-size: clamp(16px,1.6vw,25px); }
+.work h1 { font-size: 1.9em; padding-bottom: .22em; border-bottom: 1px solid; }
+.identity { display: flex; justify-content: space-between; gap: 18px; flex-wrap: wrap; padding: 1em .4em 1.25em; }
+.identity label { display: flex; align-items: center; gap: .6em; font-weight: bold; }
+.identity input { width: 10em; font-weight: normal; }
+.identity label:last-child input { width: 7em; }
+.panels { display: grid; grid-template-columns: 1fr 1fr; overflow: hidden; border: 1px solid var(--line); border-radius: 8px; background: #fbf7f1; }
+.panels section + section { border-left: 1px solid var(--line); }
+.panels h2 { font-size: 1.28em; padding: .45em 1em; background: #eae1d6; }
+dl { padding: .2em .8em .65em; }
+dl > div { display: grid; grid-template-columns: 31% 1fr; align-items: center; padding: .31em .4em; min-height: 2em; }
+dl > div + div { border-top: 1px solid #c4b9ad; }
+dt { font-weight: bold; }
+dd { border-left: 1px solid var(--line); padding-left: 1em; }
+.phone { display: flex; gap: .5em; max-width: 17em; }
+.phone input, .phone button { padding: .2em .45em; }
+.actions { display: grid; grid-template-columns: repeat(3,1fr); gap: 1.2vw; margin-top: 2vw; }
+.actions button { font-size: 1.2em; font-weight: bold; }
+@media (max-width: 850px) {
+  .login { width: min(94%,580px); }
+  .panels { grid-template-columns: 1fr; }
+  .panels section + section { border-left: 0; border-top: 1px solid var(--line); }
+  .identity { flex-direction: column; }
+}
+@media (max-width: 520px) {
+  .login label { grid-template-columns: 1fr; gap: 4px; }
+  header { gap: 7px; }
+  .actions button { padding: 10px 3px; font-size: 15px; }
+}
+
+.work a { color: var(--brown); }
+.loan-list { overflow-x: auto; margin-top: 1em; }
+.loan-list table { border-collapse: collapse; width: 100%; background: #fbf7f1; }
+.loan-list th, .loan-list td { text-align: left; border-bottom: 1px solid var(--line); padding: .65em; white-space: nowrap; }
+.loan-list th { background: #eae1d6; }
+.work [role="alert"] { color: #932c17; }

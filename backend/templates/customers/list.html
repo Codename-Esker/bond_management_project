@@ -1,0 +1,22 @@
+{% extends "customers/work_base.html" %}
+{% block title %}채권 목록 | 채권 관리 시스템{% endblock %}
+{% block work %}
+<h1>채권 목록</h1>
+<p>업무 기준일 {{ today|date:"Y.m.d" }}</p>
+<div class="loan-list">
+  <table>
+    <thead><tr><th>회원번호</th><th>이름</th><th>대출명</th><th>대출잔액</th><th>연체일수</th><th>업무 단계</th><th>상세</th></tr></thead>
+    <tbody>
+      {% for loan in loans %}
+      <tr>
+        <td>{{ loan.customer.member_number }}</td><td>{{ loan.customer.name }}</td>
+        <td>{{ loan.name }}</td><td>{{ loan.balance|floatformat:"0g" }}원</td>
+        <td>{{ loan.days|default_if_none:"—" }}</td><td>{{ loan.stage }}</td>
+        <td><a href="{% url 'loan_detail' loan.pk %}">상세 보기</a></td>
+      </tr>
+      {% empty %}<tr><td colspan="7">등록된 채권이 없습니다.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}
