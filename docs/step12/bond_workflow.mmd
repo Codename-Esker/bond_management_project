@@ -1,0 +1,18 @@
+flowchart TD
+    A["로그인"] --> B{"계정 권한"}
+    B -->|관리자| C["전체 채권 조회"]
+    B -->|근무자| D["정·부담당 채권 조회"]
+    C --> E["선택 채권의 담당자 지정·해제"]
+    C --> F["채권 검색 · 체크 선택"]
+    D --> F
+    F --> G["선택한 채권 상세"]
+    G --> H["고객정보 · 모의 신용정보 조회"]
+    G --> I["연체 문서 미리보기 · 출력"]
+    G --> J["채무재조정 사건 · 원본 서류 보관"]
+    J --> K["변제계획서 텍스트 추출 · OCR"]
+    K --> L["개인회생 변제정보 표시"]
+    C --> M["당일 입금 · 정상화 · 근무자별 회수액"]
+    classDef panel fill:#f7f1e8,stroke:#ad9984,color:#39291f;
+    classDef focus fill:#533422,stroke:#412b1f,color:#fff5e7;
+    class A,B,C,D,E,F,H,I,J,K,L panel;
+    class G,M focus;
