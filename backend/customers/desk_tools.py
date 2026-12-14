@@ -33,9 +33,11 @@ def phone_line(user):
 
 
 def call_context(request, loan):
+    phone = loan.customer.phone.replace("-", "").strip()
     return {
         "asset_type": asset_type(loan),
         "caller": phone_line(request.user),
+        "dial_number": phone if re.fullmatch(r"010[0-9]{8}", phone) else "",
         "calls": Paginator(loan.calls.all(), 5).get_page(request.GET.get("calls")),
     }
 

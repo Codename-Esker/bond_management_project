@@ -4,6 +4,7 @@ from django.urls import path
 
 from customers import adjustments, portfolio, views
 from customers import desk_tools
+from customers.bank_import import bank_import, demo_file
 from customers.plan_review import review_plan, review_queue
 from customers.statistics import recovery_stats
 from customers.legal import legal_cases
@@ -11,6 +12,8 @@ from customers.record_actions import record_action
 from customers.collection_log import collection_log
 
 urlpatterns = [
+    path("work/loans/<int:pk>/bank/", bank_import, name="bank_import"),
+    path("work/loans/<int:pk>/bank/demo/", demo_file, name="demo_file"),
     path("work/plan-reviews/", review_queue, name="review_queue"),
     path("work/loans/<int:pk>/plans/<int:doc>/", review_plan, name="plan_review"),
     path("work/statistics/", recovery_stats, name="recovery_stats"),

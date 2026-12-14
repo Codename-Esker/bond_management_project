@@ -1,3 +1,4 @@
+import json
 from datetime import date, timedelta
 from io import BytesIO, StringIO
 from unittest.mock import patch
@@ -34,6 +35,87 @@ class OverdueChargesTests(SimpleTestCase):
 
 
 class WorkEndpointTests(TestCase):
+    def bank_preview(self, data):
+        return self.client.post(reverse("bank_import", args=[self.loan.pk]), {
+            "action": "preview", "statement": SimpleUploadedFile("example.json", json.dumps(data).encode()),
+        })
+
+    def test_phone_handoff_and_bank_permissions(self):
+        self.client.force_login(self.worker)
+        detail = reverse("loan_detail", args=[self.loan.pk])
+        url = reverse("bank_import", args=[self.loan.pk])
+        response = self.client.get(detail)
+        self.assertContains(response, "tel:01011112222")
+        self.assertNotContains(response, url)
+        self.assertEqual(self.client.get(url).status_code, 403)
+        self.assertEqual(self.bank_preview({}).status_code, 403)
+        self.assertEqual(self.client.get(reverse("demo_file", args=[self.loan.pk])).status_code, 403)
+        self.assertFalse(self.loan.calls.exists())
+        self.customer.phone = "010-1234-1234;invalid"
+        self.customer.save()
+        self.assertNotContains(self.client.get(detail), "tel:010")
+        self.client.force_login(self.manager)
+        self.assertContains(self.client.get(detail), url)
+        self.assertEqual(self.client.get(reverse("demo_file", args=[self.loan.pk])).status_code, 404)
+
+    def test_statement_preview_apply_and_replay(self):
+        self.client.force_login(self.manager)
+        today = timezone.localdate()
+        url = reverse("bank_import", args=[self.loan.pk])
+        data = {"complete": True, "checked_at": timezone.now().isoformat(), "account": "TEST-ACCOUNT",
+                "charges": [{"amount": 10, "due": (today - timedelta(days=30)).isoformat(), "id": "due"}],
+                "deposits": [{"amount": 10, "posted": today.isoformat(), "id": "paid"}]}
+        self.assertContains(self.bank_preview(data), "loan_id")
+        data["loan_id"] = self.loan.pk
+        preview = self.bank_preview(data)
+        self.assertEqual(preview.context["days"], 0)
+        self.assertEqual(preview.context["amount"], 10)
+        self.assertFalse(AccountStatement.objects.exists())
+        payload = {"token": preview.context["token"], "action": "apply"}
+        self.client.post(url, payload)
+        payload["confirmed"] = "yes"
+        self.client.post(url, dict(payload, token="tampered"))
+        self.assertFalse(AccountStatement.objects.exists())
+        self.assertRedirects(self.client.post(url, payload), url)
+        self.client.post(url, payload)
+        statement = AccountStatement.objects.get()
+        self.assertEqual(len(statement.deposits), 1)
+        self.assertEqual(statement.deposits[0]["owners"][0][0], self.worker.pk)
+        self.assertEqual(daily_recovery(today, [self.worker])["total"], 10)
+        self.assertContains(self.bank_preview(data), "이미 반영")
+        changed = dict(data, checked_at=timezone.now().isoformat())
+        self.assertContains(self.bank_preview(dict(changed, deposits=[])), "누락")
+        self.assertContains(self.bank_preview(dict(changed, account="OTHER")), "연결 계좌")
+        self.assertEqual(self.bank_preview(changed).context["amount"], 0)
+
+    def test_bank_bad_files_and_stale_owner(self):
+        self.client.force_login(self.manager)
+        self.assertContains(self.bank_preview(["invalid"]), "loan_id")
+        data = {"loan_id": self.loan.pk, "complete": True, "checked_at": timezone.now().isoformat(),
+                "account": "USER", "charges": [{"amount": 5, "due": timezone.localdate().isoformat(), "id": "due"}],
+                "deposits": []}
+        self.assertContains(self.bank_preview(dict(data, complete=False)), "전체 대조")
+        self.assertContains(self.bank_preview(dict(data, charges=data["charges"] * 2)), "중복")
+        result = self.bank_preview(data)
+        self.loan.primary_owner = self.other
+        self.loan.save()
+        self.client.post(reverse("bank_import", args=[self.loan.pk]), {
+            "action": "apply", "confirmed": "yes", "token": result.context["token"],
+        })
+        self.assertFalse(AccountStatement.objects.exists())
+
+    def test_demo_download_read_only(self):
+        self.client.force_login(self.manager)
+        call_command("demo_statement", stdout=StringIO())
+        statement = AccountStatement.objects.get(account="DEMO-VA-001")
+        url = reverse("demo_file", args=[statement.loan_id])
+        data = self.client.get(url).json()
+        self.assertEqual(data["deposits"][0]["amount"], 100000)
+        statement.refresh_from_db()
+        self.assertFalse(statement.deposits)
+        call_command("demo_statement", paid=True, stdout=StringIO())
+        self.assertEqual(len(self.client.get(url).json()["deposits"]), 1)
+
     def sample_plan(self):
         self.client.force_login(self.worker)
         case = self.loan.adjustments.create(kind="rehab", reference="TEST")
