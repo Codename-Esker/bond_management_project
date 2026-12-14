@@ -67,8 +67,8 @@
         <div><dt>납입금액</dt><dd>{{ loan.installment|floatformat:"0g" }}원</dd></div>
         <div style="grid-column:1/-1"><dt>개인회생</dt><dd>{% if latest_plan %}
           {% include "customers/plan_values.html" with plan=latest_plan.plan %}
-          <small>자동 인식 · 원본 대조 전 · <a href="{% url 'case_scan' loan.pk latest_plan.pk %}">{{ latest_plan.filename }}</a></small>
-          {% else %}등록된 변제 정보 없음{% endif %}</dd></div>
+          <small>승인 {{ latest_plan.created|date:"Y.m.d H:i" }} · <a href="{% url 'plan_review' loan.pk latest_plan.scan_id %}">{{ latest_plan.scan.filename }}</a></small>
+          {% else %}승인된 변제 정보 없음{% endif %}</dd></div>
     </dl></section>
     <section><h2>고객 정보 <button type="button" data-open="edit-dialog">고객 정보 수정</button></h2><dl>
         <div><dt>휴대폰번호</dt><dd><span class="phone">{{ loan.customer.phone }}<button type="button" disabled aria-label="전화기 연동 예정" title="전화기 연동 예정">☎</button></span></dd></div>

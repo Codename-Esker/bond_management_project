@@ -12,7 +12,7 @@ from django.views.decorators.http import require_POST
 from .access import assigned_loans
 from .collections_rules import payment_status
 from .daily_recovery import daily_recovery
-from .models import CaseScan
+from .models import Adjustment
 from .serializers import AssignLoansSerializer, OpenLoansSerializer, PortfolioSearchSerializer
 
 
@@ -51,9 +51,9 @@ def employees():
 def portfolio(request, visible, filters=None):
     visible, staff, criteria, owners = filter_loans(visible, filters or {})
     workers = employees()
-    plan = CaseScan.objects.rehab_plans(OuterRef("pk"))
+    plan = Adjustment.objects.filter(loan_id=OuterRef("pk"), kind="rehab")
     loans = list(visible.select_related("primary_owner", "secondary_owner", "statement")
-                 .annotate(plan=Subquery(plan.values("plan")[:1])))
+                 .annotate(plan=Subquery(plan.values("approved_review__plan")[:1])))
     today = timezone.localdate()
     for loan in loans:
         loan.days, loan.stage = payment_status(loan, today)

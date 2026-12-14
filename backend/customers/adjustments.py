@@ -3,6 +3,8 @@ from pathlib import Path
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.db import transaction
+from django.db.models import OuterRef, Subquery
 from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.cache import never_cache
@@ -11,7 +13,7 @@ from django.views.decorators.http import require_GET, require_POST
 
 from .access import assigned_loans
 from .forms import CaptureForm, Consultation, ScanForm
-from .models import Adjustment, CaseScan
+from .models import Adjustment, CaseScan, PlanReview
 from .serializers import CaptureSerializer, ConsultationSerializer, ScanSerializer
 from .plan_reader import extract_plan
 
@@ -34,12 +36,17 @@ def render_case(request, loan, kind, *, consultation=None, capture=None, scan=No
     consultation = consultation or Consultation(instance=case)
     capture = capture or CaptureForm()
     scan = scan or ScanForm()
+    latest = PlanReview.objects.filter(scan_id=OuterRef("pk"))
+    files = case.scans.filter(is_capture=False).defer("original").annotate(
+        review_state=Subquery(latest.values("state")[:1]),
+        review_id=Subquery(latest.values("pk")[:1]),
+    ).order_by("-pk") if case else []
     return render(request, "customers/adjustment.html", {
         "loan": loan, "case": case, "types": Adjustment.TYPES, "kind": kind, "title": dict(Adjustment.TYPES)[kind],
         "consultation": consultation, "capture": capture, "scan": scan,
         "events": case.events.order_by("-event_date", "-pk") if case else [],
         "captures": case.scans.filter(is_capture=True).defer("original").order_by("-pk") if case else [],
-        "files": case.scans.filter(is_capture=False).defer("original").order_by("-pk") if case else [],
+        "files": files,
     })
 
 
@@ -51,7 +58,15 @@ def save_reference(request, pk, kind):
     serializer = ConsultationSerializer(data=request.POST)
     if not serializer.is_valid():
         return render_case(request, loan, kind, consultation=serializer.form)
-    Adjustment.objects.update_or_create(loan=loan, kind=kind, defaults=serializer.validated_data)
+    with transaction.atomic():
+        case, _ = Adjustment.objects.select_for_update().get_or_create(loan=loan, kind=kind)
+        reference = serializer.validated_data["reference"]
+        if case.reference != reference:
+            if case.approved_review_id:
+                messages.error(request, "사건번호 변경 전 관리자가 기존 변제정보 승인을 취소해 주세요.")
+                return redirect("adjustment", pk=pk, kind=kind)
+            case.reference = reference
+            case.save(update_fields=["reference"])
     messages.success(request, "저장했습니다.")
     return redirect("adjustment", pk=pk, kind=kind)
 
@@ -90,7 +105,7 @@ def save_scan(request, pk, kind):
     if kind == "rehab":
         plan, status = extract_plan(data, data.startswith(b"%PDF-"))
     case, _ = Adjustment.objects.get_or_create(loan=loan, kind=kind)
-    CaseScan.objects.create(case=case, filename=Path(file.name).name[:255], original=data, plan=plan, status=status)
+    CaseScan.objects.create(case=case, case_reference=case.reference, filename=Path(file.name).name[:255], original=data, plan=plan, status=status)
     messages.success(request, "저장했습니다.")
     return redirect("adjustment", pk=pk, kind=kind)
 

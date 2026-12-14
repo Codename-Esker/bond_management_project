@@ -1,0 +1,63 @@
+{% extends "customers/work_base.html" %}
+{% load static %}
+{% block title %}변제계획 검토 | 채권 관리 시스템{% endblock %}
+{% block work %}
+<link rel="stylesheet" href="{% static 'css/desk-tools.css' %}?v=72">
+<style>
+.tools.review {max-width:1400px}
+.review-grid {display:grid;grid-template-columns:1.2fr 1fr;gap:1em}
+.review-grid iframe {width:100%;height:73vh;border:1px solid var(--line);margin-top:1em;background:white}
+.review-grid section {min-width:0}
+.review .readout {padding:.75em;background:#eee4d8;border-radius:6px;margin:1em 0}
+.review input[type=checkbox] {width:auto;accent-color:var(--brown)}
+.review .warning {background:#853c2d}
+.review label {font-weight:bold}
+.review .errorlist {color:#962b19}
+@media(max-width:920px){.review-grid{grid-template-columns:1fr}.review-grid iframe{height:45vh}}
+</style>
+<div class="tools review">
+<a href="{% url 'adjustment' loan.pk 'rehab' %}">← 개인회생</a> · <a href="{% url 'loan_detail' loan.pk %}">채권 상세</a>
+{% if user.is_superuser %} · <a href="{% url 'review_queue' %}">승인 대기 목록</a>{% endif %}
+<h1>변제계획 검토</h1>
+<p>{{ loan.customer.name }} · {{ loan.customer.member_number }} · {{ loan.name }} · 사건번호 {{ case.reference|default:"미등록" }}</p>
+{% for message in messages %}<p role="status">{{ message }}</p>{% endfor %}
+<div class="readout"><strong>현재 적용값</strong>　{% if current %}{% include "customers/plan_values.html" with plan=current.plan %} · {{ current.scan.filename }}{% else %}승인된 변제정보가 없습니다.{% endif %}</div>
+<div class="review-grid">
+<section>
+<h2>원본 · {{ scan.filename }}</h2>
+<p>등록 당시 사건번호 {{ scan.case_reference|default:"기록 없음" }} · <a href="{% url 'case_scan' loan.pk scan.pk %}?view=1" target="_blank" rel="noopener">원본 크게 보기 ↗</a></p>
+<iframe title="변제계획서 원본" src="{% url 'case_scan' loan.pk scan.pk %}?view=1"></iframe>
+</section>
+<section>
+<h2>인식 결과 및 검토</h2>
+<div class="readout">최초 분석 · {{ scan.status }}<br>
+{% if scan.plan %}{% include "customers/plan_values.html" with plan=scan.plan %}{% else %}원본을 확인해 직접 입력하세요.{% endif %}</div>
+<p>검토 이력이 있으면 마지막 기록을 불러옵니다. 승인 시 현재 적용값을 교체하며 대출잔액과 입금내역은 유지됩니다.</p>
+<form method="post">
+{% csrf_token %}<input type="hidden" name="version" value="{{ version }}">
+{{ form.as_p }}
+{% if user.is_superuser %}<button name="action" value="approved">승인 및 채권 반영</button>
+{% else %}<button name="action" value="pending">승인 요청</button>{% endif %}
+</form>
+{% if user.is_superuser %}
+{% if pending or active %}
+<hr>
+<form method="post">
+{% csrf_token %}<input type="hidden" name="version" value="{{ version }}">
+{% if pending %}<p>반려해도 기존 승인값은 유지됩니다.</p>{% else %}<p>승인을 취소하면 채권 화면에서 현재 변제정보가 사라집니다.</p>{% endif %}
+<label>처리 사유<textarea name="comment" rows="2" maxlength="500" required></textarea></label>
+{% if pending %}<button class="warning" name="action" value="returned">요청 반려</button>
+{% else %}<button class="warning" name="action" value="withdrawn">승인 취소</button>{% endif %}
+</form>
+{% endif %}
+{% endif %}
+</section>
+</div>
+<section><h2>검토 이력</h2>
+{% for item in history %}<article>
+<strong>{{ item.get_state_display }}</strong> · {{ item.created|date:"Y.m.d H:i:s" }} · {% firstof item.author.get_full_name item.author.username %} · {{ item.reference|default:"사건번호 미등록" }}
+<p>{% include "customers/plan_values.html" with plan=item.plan %}</p>
+{% if item.comment %}<p>{{ item.comment|linebreaksbr }}</p>{% endif %}
+</article>{% empty %}<p>검토 이력이 없습니다.</p>{% endfor %}
+</section></div>
+{% endblock %}

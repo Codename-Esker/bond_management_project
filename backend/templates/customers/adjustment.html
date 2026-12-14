@@ -22,10 +22,11 @@
 <form method="post" enctype="multipart/form-data" action="{% url 'case_upload' loan.pk kind %}">{% csrf_token %}{{ scan.as_p }}<button>서류 보관{% if kind == 'rehab' %} 및 변제정보 인식{% endif %}</button></form>
 {% for doc in files %}
 <article class="archive-entry">
-  <p><strong>{{ doc.filename }}</strong> · {{ doc.uploaded|date:"Y.m.d H:i" }} · {{ doc.status }}</p>
+  <p><strong>{{ doc.filename }}</strong> · {{ doc.uploaded|date:"Y.m.d H:i" }} · {% if kind == "rehab" and doc.review_state %}{% if doc.review_state == "pending" %}승인 대기{% elif doc.review_state == "returned" %}반려{% elif doc.review_state == "withdrawn" %}승인 취소{% elif case.approved_review_id == doc.review_id %}승인 · 적용 중{% else %}이전 승인본{% endif %}{% else %}{{ doc.status }}{% endif %}</p>
   <iframe loading="lazy" title="{{ doc.filename }} 원본 미리보기" src="{% url 'case_scan' loan.pk doc.pk %}?view=1"></iframe>
   <a href="{% url 'case_scan' loan.pk doc.pk %}?view=1" target="_blank" rel="noopener">원본 크게 보기</a> · <a href="{% url 'case_scan' loan.pk doc.pk %}">다운로드</a>
-  {% if doc.plan %}<p>{% include "customers/plan_values.html" with plan=doc.plan %}</p>{% endif %}
+  {% if kind == "rehab" %} · <a href="{% url 'plan_review' loan.pk doc.pk %}"><strong>원본 대조 및 검토</strong></a>{% endif %}
+  {% if doc.plan %}<p>최초 인식값 · {% include "customers/plan_values.html" with plan=doc.plan %}</p>{% endif %}
 </article>{% empty %}<p>보관된 서류가 없습니다.</p>{% endfor %}</section>
 <section><h2>사건진행사항</h2>
 <form id="capture-form" method="post" enctype="multipart/form-data" action="{% url 'case_capture' loan.pk kind %}">

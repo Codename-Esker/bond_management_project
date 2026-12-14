@@ -100,6 +100,8 @@ class DemoExternalDebt(models.Model):
 
 
 class Adjustment(models.Model):
+    approved_review = models.ForeignKey("PlanReview", null=True, blank=True,
+                                        on_delete=models.SET_NULL, related_name="+")
     TYPES = (("rehab", "개인회생"), ("bankruptcy", "파산"), ("recovery", "신용회복"))
     loan = models.ForeignKey(Loan, on_delete=models.CASCADE, related_name="adjustments")
     kind = models.CharField(max_length=16, choices=TYPES)
@@ -117,13 +119,7 @@ class CaseProgress(models.Model):
     recorded_at = models.DateTimeField(auto_now_add=True)
 
 
-class CaseScanQuerySet(models.QuerySet):
-    def rehab_plans(self, loan_id):
-        return self.filter(case__loan_id=loan_id, case__kind="rehab").exclude(plan={}).order_by("-pk")
-
-
 class CaseScan(models.Model):
-    objects = CaseScanQuerySet.as_manager()
 
     case = models.ForeignKey(Adjustment, on_delete=models.CASCADE, related_name="scans")
     filename = models.CharField(max_length=255)
@@ -235,3 +231,17 @@ class LegalEvent(models.Model):
 
     class Meta:
         ordering = ["-created_at", "-pk"]
+
+
+class PlanReview(models.Model):
+    STATES = [("pending", "승인 대기"), ("approved", "승인"), ("returned", "반려"), ("withdrawn", "승인 취소")]
+    scan = models.ForeignKey(CaseScan, on_delete=models.CASCADE, related_name="reviews")
+    author = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    created = models.DateTimeField(auto_now_add=True)
+    reference = models.CharField(max_length=100, blank=True)
+    state = models.CharField(max_length=12, choices=STATES)
+    plan = models.JSONField(default=dict)
+    comment = models.CharField(max_length=500, blank=True)
+
+    class Meta:
+        ordering = ["-pk"]

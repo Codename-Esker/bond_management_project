@@ -48,14 +48,19 @@ def extract_plan(data, pdf):
     # 명시적인 항목명이 있는 값만 사용합니다. 서로 다른 값이 여러 번 나오면 비웁니다.
     text = re.sub(r"[^\S\n]+", "", text)
     plan = {}
+    conflicts = []
     for key, label, unit in [
         ("monthly", r"(?:월변제금(?:액)?|월변제예정액|월평균변제예정\(?유보\)?액)", "원"),
         ("months", r"변제기간", "개월"),
         ("count", r"(?:변제횟수|총변제회차)", "회"),
         ("total", r"(?:총변제금(?:액)?|총변제예정액|변제예정액의총액)", "원"),
     ]:
-        matches = re.findall(label + r"[:：]?\s*([0-9][0-9,]*)" + unit, text)
+        matches = re.findall(label + r"[:：]?\s*(?:금|₩)?([0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)\s*" + unit, text)
         values = {int(v.replace(",", "")) for v in matches if len(v) < 24}
-        if len(values) == 1:
+        if len(values) > 1:
+            conflicts.append({"monthly": "월 변제금", "months": "변제기간", "count": "변제횟수", "total": "총 변제금"}[key])
+        elif len(values) == 1:
             plan[key] = values.pop()
+    if conflicts:
+        return plan, "서로 다른 값 발견 · " + ", ".join(conflicts) + " 직접 확인 필요"
     return plan, "자동 인식 · 원본 대조 전" if plan else "인식 가능한 변제 항목 없음"
