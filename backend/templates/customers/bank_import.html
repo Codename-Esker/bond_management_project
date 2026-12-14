@@ -1,0 +1,44 @@
+{% extends "customers/work_base.html" %}
+{% load static %}
+{% block title %}가상계좌 입금자료 | 채권 관리 시스템{% endblock %}
+{% block work %}
+<link rel="stylesheet" href="{% static 'css/desk-tools.css' %}?v=72">
+<div class="tools">
+<a href="{% url 'loan_detail' loan.pk %}">← 채권 상세</a> · <a href="{% url 'recovery_stats' %}">회수 통계</a>
+<h1>가상계좌 입금자료</h1>
+<p>{{ loan.customer.name }} · {{ loan.customer.member_number }} · {{ loan.name }} · 채권 번호 {{ loan.pk }}</p>
+<p>전체 약정과 확정 입금이 담긴 JSON 파일을 등록합니다. 은행에 직접 접속하거나 송금하지 않습니다.</p>
+{% for message in messages %}<p role="status">{{ message }}</p>{% endfor %}
+{% if error %}<p role="alert">{{ error }}</p>{% endif %}
+<section>
+<h2>현재 자료 · {{ account|default:"계좌 미연결" }}</h2>
+{% if old %}<p>{{ old.checked|date:"Y.m.d H:i:s" }} 기준 · 약정 {{ old.charges }}건 · 누적 입금 {{ old.count }}건 · {{ old.amount|floatformat:"0g" }}원</p>{% endif %}
+{% if account == "DEMO-VA-001" and loan.customer.member_number == "DEMO-BANK" %}
+<p><a href="{% url 'demo_file' loan.pk %}">입금테스트용 JSON 내려받기</a> · 미납액이 있을 때만 모의 입금 한 건을 추가합니다.</p>
+{% endif %}
+<form method="post" enctype="multipart/form-data">{% csrf_token %}
+<label>전체 입금자료 선택 · 최대 256KB<input required type="file" accept=".json,application/json" name="statement"></label>
+<p><button name="action" value="preview">미리보기</button></p></form>
+</section>
+{% if preview %}
+<section>
+<h2>반영 전 확인 · {{ new_account }}</h2>
+<p>{{ preview.checked|date:"Y.m.d H:i:s" }} 기준 · 약정 {{ preview.charges }}건 · 누적 입금 {{ preview.count }}건 · {{ preview.amount|floatformat:"0g" }}원</p>
+<div class="facts">
+<div>신규 입금<b>{{ new|length }}건</b></div><div>추가 회수액<b>{{ amount|floatformat:"0g" }}원</b></div>
+<div>반영 후 예상 상태<b>{{ stage }}{% if days != None %} · {{ days }}일{% endif %}</b></div>
+</div>
+<div class="scroll"><table><thead><tr><th>입금일</th><th>거래번호</th><th>금액</th></tr></thead>
+<tbody>{% for entry in new %}<tr><td>{{ entry.posted }}</td><td>{{ entry.id }}</td><td>{{ entry.amount|floatformat:"0g" }}원</td></tr>
+{% empty %}<tr><td colspan="3">신규 거래가 없습니다. 확인 시각과 약정 변경 여부를 확인하세요.</td></tr>{% endfor %}</tbody></table></div>
+<details><summary>반영할 전체 약정 확인</summary>
+{% for item in charges %}<p>{{ item.due }} · {{ item.id }} · {{ item.amount|floatformat:"0g" }}원</p>{% endfor %}</details>
+<p>저장하면 연체 상태와 회수 통계에 반영됩니다. 대출잔액은 그대로 유지됩니다.</p>
+<form method="post">{% csrf_token %}<input type="hidden" name="token" value="{{ token }}">
+<label><input style="width:auto" type="checkbox" required name="confirmed" value="yes"> 채권, 가상계좌, 약정과 입금내역을 확인했습니다.</label>
+<p><button name="action" value="apply">입금자료 반영</button>　<a href="{% url 'bank_import' loan.pk %}">취소</a></p>
+</form>
+</section>
+{% endif %}
+</div>
+{% endblock %}

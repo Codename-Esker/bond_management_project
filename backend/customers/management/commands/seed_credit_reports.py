@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, timedelta
 
 from django.core.management.base import BaseCommand
 from django.db import transaction
@@ -19,6 +19,11 @@ class Command(BaseCommand):
             report, new = DemoCreditReport.objects.get_or_create(
                 customer=customer, defaults={"as_of": date(2026, 12, 9)}
             )
+            for age, nice, kcb in [(30, 760, 721), (0, 748, 716)]:
+                customer.scores.get_or_create(
+                    as_of=report.as_of - timedelta(days=age),
+                    defaults={"nice": nice - index * 4, "kcb": kcb - index * 3},
+                )
             if not new:
                 continue
             created += 1

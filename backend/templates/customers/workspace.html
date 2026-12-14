@@ -4,7 +4,7 @@
 {% block work %}
 <link rel="stylesheet" href="{% static 'css/loan-desk.css' %}?v=compact2">
 <link rel="stylesheet" href="{% static 'css/loan-dialogs.css' %}">
-<link rel="stylesheet" href="{% static 'css/credit-report.css' %}">
+<link rel="stylesheet" href="{% static 'css/credit-report.css' %}?v=split1">
 <link rel="stylesheet" href="{% static 'css/notice.css' %}">
 <link rel="stylesheet" href="{% static 'css/desk-tools.css' %}?v=72">
 <div class="desk">
@@ -52,7 +52,7 @@
     <span>주민등록번호 <strong>{{ loan.customer.birth_prefix }} - *******</strong></span>
   </div>
   <div class="panels">
-    <section><h2>채권 정보 <button type="button" data-open="credit-dialog">자세히</button>
+    <section><h2>채권 정보 <button type="button" data-open="contract-dialog">자세히</button>
       {% if asset_type %}<a class="asset-link" href="{% url 'collateral' loan.pk %}">{% if asset_type == 'vehicle' %}차량정보{% else %}부동산정보{% endif %}</a>{% endif %}</h2><dl>
         <div><dt>대출명</dt><dd>{{ loan.name }}</dd></div>
         <div><dt>대출금액</dt><dd>{{ loan.principal|floatformat:"0g" }}원</dd></div>
@@ -71,7 +71,7 @@
           {% else %}승인된 변제 정보 없음{% endif %}</dd></div>
     </dl></section>
     <section><h2>고객 정보 <button type="button" data-open="edit-dialog">고객 정보 수정</button></h2><dl>
-        <div><dt>휴대폰번호</dt><dd><span class="phone">{{ loan.customer.phone }}<button type="button" disabled aria-label="전화기 연동 예정" title="전화기 연동 예정">☎</button></span></dd></div>
+        <div><dt>휴대폰번호</dt><dd><span class="phone">{{ loan.customer.phone }}<button type="button" data-open="call-dialog" aria-label="전화 앱 연결" {% if not dial_number %}disabled title="휴대폰번호 확인 필요"{% endif %}>☎</button></span></dd></div>
         <div><dt>집주소</dt><dd>{{ loan.customer.address }}</dd></div>
         <div><dt>직장명</dt><dd>{{ loan.customer.company }}</dd></div>
         <div><dt>직장주소</dt><dd>{{ loan.customer.work_address }}</dd></div>
@@ -80,17 +80,27 @@
         <div><dt>직장 유선번호</dt><dd>{{ loan.customer.work_phone }}</dd></div>
     </dl></section>
   </div>
+  {% if dial_number %}
+  <dialog id="call-dialog" aria-labelledby="call-title">
+    <h2 id="call-title">전화 앱 연결</h2>
+    <p>{{ loan.customer.name }} · {{ loan.customer.phone }}</p>
+    <p>기본 전화 앱으로 번호를 전달합니다. 실제 발신 회선은 전화 앱에서 확인하세요. 상담은 통화 후 직접 등록합니다.</p>
+    <a class="asset-link" href="tel:{{ dial_number }}">전화 앱 열기</a>
+    <button type="button" data-close>닫기</button>
+  </dialog>
+  {% endif %}
   {% include "customers/calls.html" %}
   {% include "customers/loan_dialogs.html" %}
   <div class="actions" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,8em),1fr))">
     <button type="button" data-open="credit-dialog">신용정보조회</button><a class="notice-link" href="{% url 'notice_preview' loan.pk %}" target="_blank" rel="noopener">문서발송</a><a class="notice-link" href="{% url 'adjustment' loan.pk 'rehab' %}">채무재조정</a>
     {% if not user.is_superuser %}<a class="notice-link" href="{% url 'receipts' loan.pk %}">회수관리</a>{% endif %}
     <a class="notice-link" href="{% url 'collection_log' loan.pk %}">{% if user.is_superuser %}회수관리{% else %}회수 활동 기록{% endif %}</a>
+    {% if user.is_superuser %}<a class="notice-link" href="{% url 'bank_import' loan.pk %}">입금자료 가져오기</a>{% endif %}
     <a class="notice-link" href="{% url 'legal_cases' loan.pk 'order' %}">법적조치</a>
   </div>
     {% else %}<p>현재 배정된 채권이 없습니다.</p>{% endif %}
   </section>
 </div>
 <script defer src="{% static 'js/loan-desk.js' %}?v=step071"></script>
-<script defer src="{% static 'js/loan-dialogs.js' %}?v=report1"></script>
+<script defer src="{% static 'js/loan-dialogs.js' %}?v=split1"></script>
 {% endblock %}

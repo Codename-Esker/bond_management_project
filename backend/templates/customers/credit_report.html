@@ -1,18 +1,34 @@
-<p><strong>모의 채무보고서</strong> · 포트폴리오용 가상 자료</p>
-<h3>{{ loan.customer.name }} <small>{{ loan.customer.member_number }}</small></h3>
-<p>생년월일(6자리) {{ loan.customer.birth_prefix }}</p>
-<h4>현재 선택한 자사 채권</h4>
-<p>{{ loan.name }} · 잔액 {{ loan.balance|floatformat:"0g" }}원 · {{ stage }}{% if days != None %} · 연체 {{ days }}일{% endif %}</p>
-<h4>타기관 채무 내역</h4>
+{% load static %}
+{% if standalone %}<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>신용정보조회</title>
+<link rel="stylesheet" href="{% static 'css/app.css' %}"><link rel="stylesheet" href="{% static 'css/credit-report.css' %}?v=split1"></head><body>
+<main class="standalone-report"><div class="report-head"><h2>신용정보조회</h2><small>모의 조회</small></div><div class="report-body">{% endif %}
+<div class="rep-person"><strong>{{ loan.customer.name }}</strong> {{ loan.customer.member_number }} <span>고객 단위 · 타기관 채무</span><small>보고서 기준　{{ report.as_of|date:"Y.m.d"|default:"미제공" }}</small></div>
+<div class="rep-scores">{% for name,value,prior,delta in cards %}
+<div><div>{{ name }} 개인신용평점 <small>{{ score.as_of|date:"Y.m.d" }}</small></div>
+<div><strong>{% if value %}{{ value }}점{% else %}미제공{% endif %}</strong>
+{% if prior %}<small>{{ previous.as_of|date:"Y.m.d" }}　{{ prior }}점 {% if delta != None %}<b {% if delta < 0 %}class="negative"{% endif %}> · {% if delta > 0 %}+{% endif %}{{ delta }}점</b>{% endif %}</small>{% else %}<small>이전 점수 없음</small>{% endif %}</div></div>
+{% endfor %}</div>
+<h3>타기관 채무 요약 <small>당사 대출 제외</small></h3>
 {% if report %}
-<p>자료 기준일 {{ report.as_of|date:"Y.m.d" }}</p>
-<p><strong>총 {{ debts|length }}건 · 잔액 {{ total|floatformat:"0g" }}원</strong>
-  · 연체 {{ late_count }}건 ({{ late_amount|floatformat:"0g" }}원)</p>
-{% if debts %}
-<div class="matches"><table>
-<thead><tr><th>금융기관</th><th>대출 구분</th><th>잔액</th><th>연체금액</th><th>상태</th></tr></thead>
-<tbody>{% for debt in debts %}<tr><td>{{ debt.lender }}</td><td>{{ debt.product }}</td>
-<td>{{ debt.balance|floatformat:"0g" }}원</td><td>{{ debt.overdue|floatformat:"0g" }}원</td>
-<td>{% if debt.overdue %}연체{% else %}정상{% endif %}</td></tr>{% endfor %}</tbody></table></div>
-{% else %}<p>기준일 현재 타기관 대출이 없습니다.</p>{% endif %}
-{% else %}<p>조회 자료 없음 · 이 고객의 타기관 채무 현황을 확인할 수 없습니다.</p>{% endif %}
+<div class="rep-grid">
+  <div>대출기관 / 계약<b>{{ lenders }}개 기관 / {{ debts|length }}건</b></div>
+  <div>타기관 대출잔액<b>{{ total|floatformat:"0g" }}원</b></div>
+  <div>현재 연체<b>{{ late_lenders }}개 기관 / {{ late_count }}건</b></div>
+  <div>연체금액<b {% if late_count %}class="negative"{% endif %}>{{ late_amount|floatformat:"0g" }}원</b></div>
+</div>
+{% if prior_report %}<p>{{ prior_report.report_date|date:"Y.m.d" }} 보고서 대비　계약 {% if contract_change > 0 %}+{% endif %}{{ contract_change }}건 · 잔액 {% if balance_change > 0 %}+{% endif %}{{ balance_change|floatformat:"0g" }}원</p>{% endif %}
+<h3>기관별 대출 및 연체 <small>단위 원</small></h3>
+<div class="rep-scroll"><table><thead><tr><th>금융기관</th><th>대출 구분</th><th>대출잔액</th><th>연체금액</th><th>연체 발생일</th><th>상태</th></tr></thead>
+<tbody>{% for debt in debts %}<tr><td>{{ debt.lender }}</td><td>{{ debt.product }}</td><td>{{ debt.balance|floatformat:"0g" }}</td><td>{{ debt.overdue|floatformat:"0g" }}</td><td>{% if debt.overdue %}{{ debt.overdue_since|date:"Y.m.d"|default:"미제공" }}{% else %}—{% endif %}</td>
+<td>{% if debt.overdue %}<b class="negative">연체</b>{% else %}정상{% endif %}</td></tr>
+{% empty %}<tr><td colspan="6">기준일 현재 타기관 대출이 없습니다.</td></tr>{% endfor %}</tbody></table></div>
+<h3>추가 확인 항목</h3>
+<div class="rep-grid"><div>최초 연체 발생일<b>{% if late_count %}{{ first_late|date:"Y.m.d"|default:"미제공" }}{% else %}해당 없음{% endif %}</b></div>
+<div>보증 채무<b>{{ report.guarantee|default:"미제공" }}</b></div><div>공공정보<b>{{ report.public_info|default:"미제공" }}</b></div><div>채무조정 정보<b>{{ report.adjustment_info|default:"미제공" }}</b></div></div>
+<p>‘미제공’은 확인할 수 없는 항목이며, ‘조회 결과 없음’은 제공된 자료에 해당 기록이 없다는 뜻입니다.</p>
+{% else %}<p>보고서 미제공 · 타기관 채무 유무를 확인할 수 없습니다.</p>{% endif %}
+<details><summary>모의 보고서 열람 이력 · {% if user.is_superuser %}전체 담당자{% else %}본인{% endif %} 최근 10건</summary>
+<div class="rep-scroll"><table><thead><tr><th>열람일시</th><th>담당자</th><th>NICE</th><th>KCB</th><th>보고서 기준일</th></tr></thead>
+<tbody>{% for log in logs %}<tr><td>{{ log.viewed_at|date:"Y.m.d H:i:s" }}</td><td>{% firstof log.user.get_full_name log.user.username %}</td><td>{{ log.score.nice|default:"—" }}</td><td>{{ log.score.kcb|default:"—" }}</td><td>{{ log.report_date|date:"Y.m.d"|default:"—" }}</td></tr>{% endfor %}</tbody></table></div></details>
+<div class="rep-foot">모의 조회 · 실제 신용정보회사에 조회 요청을 보내지 않습니다.{% if not standalone %}<button type="button" data-close>닫기</button>{% endif %}</div>
+{% if standalone %}</div></main></body></html>{% endif %}

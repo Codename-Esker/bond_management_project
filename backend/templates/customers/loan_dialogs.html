@@ -17,10 +17,13 @@
   {% endif %}
   <form method="dialog"><button>닫기</button></form>
 </dialog>
-<dialog id="credit-dialog" aria-labelledby="credit-title">
-  <h2 id="credit-title">신용정보 조회</h2>
-  <div class="report-body" data-url="{% url 'credit_report' loan.pk %}" aria-live="polite"></div>
-  <form method="dialog"><button>닫기</button></form>
+<dialog class="report-popup" id="contract-dialog" aria-labelledby="contract-title">
+  <div class="report-head"><h2 id="contract-title">당사 대출 상세</h2><small>실습 자료</small><button type="button" data-close aria-label="닫기">×</button></div>
+  <div class="report-body" data-url="{% url 'contract_detail' loan.pk %}" aria-live="polite"></div>
+</dialog>
+<dialog class="report-popup" id="credit-dialog" aria-labelledby="credit-title">
+  <div class="report-head"><h2 id="credit-title">신용정보조회</h2><small>모의 조회</small><button type="button" data-close aria-label="닫기">×</button></div>
+  <div class="report-body" data-url="{% url 'credit_report' loan.pk %}?view=dialog" aria-live="polite"></div>
 </dialog>
 <dialog id="edit-dialog" aria-labelledby="edit-title" {% if action == 'edit' %}data-initial{% endif %}>
   <h2 id="edit-title">고객 정보 수정</h2>
