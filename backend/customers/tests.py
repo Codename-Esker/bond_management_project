@@ -34,6 +34,98 @@ class OverdueChargesTests(SimpleTestCase):
 
 
 class WorkEndpointTests(TestCase):
+    def sample_plan(self):
+        self.client.force_login(self.worker)
+        case = self.loan.adjustments.create(kind="rehab", reference="TEST")
+        scan = case.scans.create(filename="test.pdf", original=b"%PDF-demo", plan={"monthly": 101},
+                                 status="인식", case_reference=case.reference)
+        return scan, reverse("plan_review", args=[self.loan.pk, scan.pk])
+
+    def plan_data(self, url, action="pending"):
+        return {"version": self.client.get(url).context["version"], "monthly": 100, "months": 36,
+                "count": 36, "total": 3600, "checked": "on", "action": action}
+
+    def test_plan_approval_and_queue(self):
+        scan, url = self.sample_plan()
+        detail = reverse("loan_detail", args=[self.loan.pk])
+        queue = reverse("review_queue")
+        self.assertContains(self.client.get(reverse("adjustment", args=[self.loan.pk, "rehab"])), url)
+        self.assertRedirects(self.client.post(url, self.plan_data(url)), url)
+        self.assertIsNone(self.client.get(detail).context["latest_plan"])
+        self.assertIsNone(self.client.get(reverse("workspace")).context["loans"][0].plan)
+        self.client.force_login(self.manager)
+        self.assertContains(self.client.get(queue), url)
+        self.assertRedirects(self.client.post(url, self.plan_data(url, "approved")), url)
+        self.assertNotContains(self.client.get(queue), url)
+        self.assertEqual(self.client.get(detail).context["latest_plan"].plan["monthly"], 100)
+        self.assertEqual(self.client.get(reverse("workspace")).context["loans"][0].plan["total"], 3600)
+        scan.refresh_from_db()
+        self.loan.refresh_from_db()
+        self.assertEqual((scan.plan, bytes(scan.original), self.loan.balance), ({"monthly": 101}, b"%PDF-demo", 100))
+        self.assertEqual(scan.reviews.count(), 2)
+
+    def test_plan_permissions(self):
+        scan, url = self.sample_plan()
+        self.assertEqual(self.client.get(reverse("review_queue")).status_code, 403)
+        for action in ("approved", "returned", "withdrawn"):
+            self.assertEqual(self.client.post(url, self.plan_data(url, action)).status_code, 403)
+        self.client.force_login(self.other)
+        self.assertEqual(self.client.get(url).status_code, 404)
+        self.assertEqual(self.client.post(url, {}).status_code, 404)
+        self.client.force_login(self.manager)
+        scan.is_capture = True
+        scan.save()
+        self.assertEqual(self.client.get(url).status_code, 404)
+        self.assertFalse(scan.reviews.exists())
+
+    def test_plan_mismatch_and_stale_request(self):
+        scan, url = self.sample_plan()
+        data = self.plan_data(url)
+        for change in [{"total": 3700}, {"count": 0}, {"checked": ""}, {"monthly": ""}]:
+            self.assertTrue(self.client.post(url, dict(data, **change)).context["form"].errors)
+        self.assertFalse(scan.reviews.exists())
+        self.client.post(url, dict(data, total=3700, comment="마지막 회차 금액 다름"))
+        self.client.post(url, data)
+        self.assertEqual(scan.reviews.count(), 1)
+        self.assertEqual(scan.reviews.first().plan["total"], 3700)
+
+    def test_plan_return_and_withdraw(self):
+        scan, url = self.sample_plan()
+        self.client.force_login(self.manager)
+        self.client.post(url, self.plan_data(url, "approved"))
+        scan.case.refresh_from_db()
+        original = scan.case.approved_review_id
+        self.assertIsNotNone(original)
+        new = scan.case.scans.create(filename="next.pdf", original=b"%PDF-new")
+        next_url = reverse("plan_review", args=[self.loan.pk, new.pk])
+        self.client.force_login(self.worker)
+        self.client.post(next_url, self.plan_data(next_url))
+        self.client.force_login(self.manager)
+        self.client.post(next_url, dict(self.plan_data(next_url, "returned"), comment="다시 대조"))
+        scan.case.refresh_from_db()
+        self.assertEqual(new.reviews.first().state, "returned")
+        self.assertEqual(scan.case.approved_review_id, original)
+        self.client.post(url, dict(self.plan_data(url, "withdrawn"), comment="잘못된 서류"))
+        scan.case.refresh_from_db()
+        self.assertIsNone(scan.case.approved_review_id)
+        self.assertEqual(scan.reviews.count(), 2)
+
+    def test_plan_reference_changed(self):
+        scan, url = self.sample_plan()
+        scan.case.reference = "다른 사건"
+        scan.case.save()
+        response = self.client.post(url, self.plan_data(url))
+        self.assertTrue(response.context["form"].errors)
+        self.assertFalse(scan.reviews.exists())
+
+    def test_plan_conflicting_values(self):
+        from .plan_reader import extract_plan
+        text = "월 변제금: 10,000원\n월 변제금: 20,000원\n변제기간 24개월\n총 변제금 금 240,000원"
+        with patch("customers.plan_reader.read_pages", return_value=text):
+            plan, status = extract_plan(b"test", False)
+        self.assertEqual(plan, {"months": 24, "total": 240000})
+        self.assertIn("월 변제금", status)
+
     def test_stats_manager_access(self):
         url = reverse("recovery_stats")
         self.assertEqual(self.client.get(url).status_code, 302)

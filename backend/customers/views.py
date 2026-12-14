@@ -12,7 +12,7 @@ from .desk_tools import call_context
 from .collections_rules import notice_for_days, overdue_charges, payment_status
 from .portfolio import portfolio
 from .forms import CustomerForm, SearchForm, SEARCH_FIELDS
-from .models import DemoCreditReport, CaseScan
+from .models import DemoCreditReport, PlanReview
 from .serializers import CustomerSerializer, LoanSearchSerializer
 
 
@@ -74,7 +74,7 @@ def render_loan_detail(request, loan, loans, *, action=None, form=None, search=N
     search = search or SearchForm()
     today = timezone.localdate()
     days, stage = payment_status(loan, today)
-    latest_plan = CaseScan.objects.rehab_plans(loan.pk).defer("original").first()
+    latest_plan = PlanReview.objects.filter(pk__in=loan.adjustments.filter(kind="rehab").values("approved_review_id")).select_related("scan").defer("scan__original").first()
     return render(request, "customers/workspace.html", {
         "latest_plan": latest_plan,
         **call_context(request, loan),

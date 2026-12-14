@@ -1,0 +1,19 @@
+{% extends "customers/work_base.html" %}
+{% load static %}
+{% block title %}변제계획 승인 대기{% endblock %}
+{% block work %}
+<link rel="stylesheet" href="{% static 'css/desk-tools.css' %}?v=72">
+<div class="tools">
+<a href="{% url 'workspace' %}">← 전체 채권 조회</a>
+<h1>변제계획 승인 대기 · {{ pending|length }}건</h1>
+<section>
+<div class="scroll"><table>
+<thead><tr><th>요청일시</th><th>회원번호</th><th>이름</th><th>사건번호</th><th>요청자</th><th>서류</th></tr></thead>
+<tbody>{% for item in pending %}{% with loan=item.scan.case.loan %}
+<tr><td>{{ item.created|date:"Y.m.d H:i" }}</td><td>{{ loan.customer.member_number }}</td>
+<td>{{ loan.customer.name }}</td><td>{{ item.reference|default:"미등록" }}</td>
+<td>{% firstof item.author.get_full_name item.author.username %}</td>
+<td><a href="{% url 'plan_review' loan.pk item.scan_id %}">{{ item.scan.filename }} · 검토</a></td></tr>
+{% endwith %}{% empty %}<tr><td colspan="6">승인 대기 중인 서류가 없습니다.</td></tr>{% endfor %}</tbody>
+</table></div></section></div>
+{% endblock %}
