@@ -4,11 +4,13 @@ from django.urls import path
 
 from customers import adjustments, portfolio, views
 from customers import desk_tools
+from customers.statistics import recovery_stats
 from customers.legal import legal_cases
 from customers.record_actions import record_action
 from customers.collection_log import collection_log
 
 urlpatterns = [
+    path("work/statistics/", recovery_stats, name="recovery_stats"),
     path("work/loans/<int:pk>/legal/<slug:kind>/", legal_cases, name="legal_cases"),
     path("work/loans/<int:pk>/legal/<slug:kind>/<int:case_id>/", legal_cases, name="legal_detail"),
     path("work/loans/<int:pk>/legal/<slug:kind>/<int:case_id>/delete/", legal_cases, {"deleting": True}, name="legal_delete"),

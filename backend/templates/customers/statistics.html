@@ -1,0 +1,82 @@
+{% extends "customers/work_base.html" %}
+{% load static %}
+{% block title %}회수 통계 | 채권 관리 시스템{% endblock %}
+{% block work %}
+<link rel="stylesheet" href="{% static 'css/desk-tools.css' %}?v=72">
+<style>
+.tools.stats { max-width:1360px; }
+.stats nav { margin:1em 0; }
+.stats form {display:flex; gap:.8em; align-items:end; flex-wrap:wrap}
+.stats label {flex:1 1 165px}
+.stats select {margin:0}
+.stats .facts {background:var(--brown);color:#fff9ef}
+.stats .facts b {font-size:1.27em}
+.stats .charts {display:grid;grid-template-columns:repeat(2,minmax(0,1fr)); gap:1em}
+.stats .charts section {margin:0}
+.stats .bar {display:grid;grid-template-columns:minmax(7em,1fr) 2fr auto;align-items:center;gap:.8em;padding:.45em 0;font-size:.9em}
+.stats .bar i {display:block;background:#e7dbcb;border-radius:4px;overflow:hidden}
+.stats .bar span {display:block;background:#805333;height:.75em}
+.stats .trend span {background:#ab7139}
+.stats .bar b {font-variant-numeric:tabular-nums}
+.stats .plot {max-height:22em;overflow:auto;margin-top:.8em}
+.stats .notice {color:#71472e;line-height:1.6}
+.stats h3 {margin-bottom:.4em}
+@media(max-width:850px){.stats .charts {grid-template-columns:1fr}}
+</style>
+<div class="tools stats">
+<a href="{% url 'workspace' %}">← 전체 채권 조회</a>
+<h1>회수 통계</h1>
+<nav aria-label="기간 바로가기">
+{% for label,first in presets %}
+<a href="?start={{ first|date:'Y-m-d' }}&amp;end={{ today|date:'Y-m-d' }}&amp;owner={{ form.owner.value|default:''|urlencode }}">{{ label }}</a>
+{% endfor %}
+</nav>
+<form method="get">
+{% for field in form %}<label>{{ field.label }}{{ field }}{{ field.errors }}</label>{% endfor %}
+<button>통계 조회</button><a href="{% url 'recovery_stats' %}">초기화</a>
+</form>
+{{ form.non_field_errors }}
+{% if form.is_valid %}
+<p class="notice">한국시간 입금일 기준 · 입금자료를 처음 반영할 때의 정담당자에게 집계합니다. 부담당자는 거래 내역에만 표시합니다.</p>
+<div class="facts">
+<div>회수액<b>{{ total|floatformat:"0g" }}원</b></div>
+<div>입금 거래<b>{{ page.paginator.count }}건</b></div>
+<div>입금 채권<b>{{ loan_count }}건</b></div>
+<div>대출금액 합계<b>{{ principal|floatformat:"0g" }}원</b></div>
+<div>대출금액 대비 입금률<b>{% if ratio != None %}{{ ratio|floatformat:2 }}%{% else %}—{% endif %}</b></div>
+</div>
+<p>직전 {{ previous|date:"Y.m.d" }} ~ {{ prior_end|date:"Y.m.d" }} · {{ prior|floatformat:"0g" }}원　<strong>증감 {% if change > 0 %}+{% endif %}{{ change|floatformat:"0g" }}원</strong></p>
+<div class="charts">
+<section><h2>정담당자별 회수액</h2>
+<div class="plot">
+{% for name,count,amount in bars %}
+<div class="bar"><div>{{ name }} · {{ count }}건</div><i><span style="width:{% widthratio amount max_owner 100 %}%"></span></i><b>{{ amount|floatformat:"0g" }}원</b></div>
+{% empty %}담당자 자료가 없습니다.{% endfor %}
+</div></section>
+<section><h2>{% if monthly %}월별{% else %}일별{% endif %} 회수 추이</h2>
+<div class="plot trend">
+{% for day,amount in trend %}
+<div class="bar"><div>{{ day }}</div><i><span style="width:{% widthratio amount max_day 100 %}%"></span></i><b>{{ amount|floatformat:"0g" }}원</b></div>
+{% endfor %}
+</div></section>
+</div>
+<section id="records">
+<h2>입금 내역 · {{ page.paginator.count }}건</h2>
+<div class="scroll"><table>
+<thead><tr><th>입금일</th><th>회원번호</th><th>이름</th><th>대출명</th><th>정담당자</th><th>부담당자</th><th>거래번호</th><th>입금액</th></tr></thead>
+<tbody>{% for row in page %}
+<tr><td>{{ row.date|date:"Y.m.d" }}</td><td><a href="{% url 'loan_detail' row.loan.pk %}">{{ row.loan.customer.member_number }}</a></td>
+<td>{{ row.loan.customer.name }}</td><td>{{ row.loan.name }}</td><td>{{ row.primary }}</td><td>{{ row.secondary }}</td><td>{{ row.ref }}</td><td>{{ row.amount|floatformat:"0g" }}원</td></tr>
+{% empty %}<tr><td colspan="8">선택한 조건에 해당하는 입금 기록이 없습니다.</td></tr>{% endfor %}
+</tbody></table></div>
+{% if page.has_other_pages %}<nav>
+{% if page.has_previous %}<a href="?{{ query }}&amp;page={{ page.previous_page_number }}#records">이전</a>{% endif %}
+{{ page.number }} / {{ page.paginator.num_pages }}
+{% if page.has_next %}<a href="?{{ query }}&amp;page={{ page.next_page_number }}#records">다음</a>{% endif %}
+</nav>{% endif %}
+</section>
+<p class="notice">입금률은 선택한 거래 합계를 해당 채권의 최초 대출금액 합계로 나눈 값입니다. 분할 입금된 채권도 대출금액은 한 번만 더합니다.</p>
+<p class="notice">현재 저장된 입금자료에 포함된 거래만 표시합니다. 미반영된 거래는 집계되지 않으며, 자료를 교체하면 과거 통계도 달라질 수 있습니다.</p>
+{% endif %}
+</div>
+{% endblock %}
