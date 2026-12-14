@@ -5,6 +5,7 @@
 <link rel="stylesheet" href="{% static 'css/portfolio.css' %}?v=search">
 <section class="portfolio">
 <h1>{% if admin_mode %}전체 채권 조회{% else %}내 담당 채권{% endif %}</h1>
+{% if admin_mode %}<p><a href="{% url 'recovery_stats' %}" style="background:var(--brown);color:white;padding:.5em 1em;border-radius:6px;text-decoration:none;display:inline-block">회수 통계</a></p>{% endif %}
 {% for message in messages %}<p role="status">{{ message }}</p>{% endfor %}
 <form class="filters" method="post" action="{% url 'portfolio_search' %}">
   {% csrf_token %}

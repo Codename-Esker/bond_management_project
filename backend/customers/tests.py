@@ -34,6 +34,60 @@ class OverdueChargesTests(SimpleTestCase):
 
 
 class WorkEndpointTests(TestCase):
+    def test_stats_manager_access(self):
+        url = reverse("recovery_stats")
+        self.assertEqual(self.client.get(url).status_code, 302)
+        self.client.force_login(self.worker)
+        self.assertNotContains(self.client.get(reverse("workspace")), url)
+        self.assertEqual(self.client.get(url).status_code, 403)
+        self.client.force_login(self.manager)
+        self.assertContains(self.client.get(reverse("workspace")), url)
+        self.assertContains(self.client.get(url), "선택한 조건에 해당하는 입금 기록이 없습니다")
+
+    def test_stats_owner_history_and_period(self):
+        self.client.force_login(self.manager)
+        today = timezone.localdate()
+        rows = []
+        for index, (age, amount) in enumerate([(0, 15), (6, 25), (7, 10), (14, 50)]):
+            rows.append({"posted": (today - timedelta(days=age)).isoformat(), "amount": amount,
+                         "id": str(index), "owners": [[self.worker.pk, "worker"], [self.other.pk, "other"]]})
+        rows.append({"posted": today.isoformat(), "amount": 5, "id": "legacy"})
+        rows.append({"posted": today.isoformat(), "amount": 1, "id": "free",
+                     "owners": [[None, "미배정"], [None, "미배정"]]})
+        AccountStatement.objects.create(loan=self.loan, account="STAT", checked_at=timezone.now(), charges=[], deposits=rows)
+        self.loan.primary_owner = self.other
+        self.loan.save()
+        url = reverse("recovery_stats")
+        self.assertEqual(self.client.get(url).context["total"], 46)
+        self.assertEqual(self.client.get(url, {"owner": "unknown"}).context["total"], 5)
+        self.assertEqual(self.client.get(url, {"owner": "none"}).context["total"], 1)
+        stats = self.client.get(url, {"owner": self.worker.pk}).context
+        self.assertEqual((stats["total"], stats["principal"], stats["ratio"]), (40, 100, 40))
+        self.assertEqual((stats["prior"], stats["change"]), (10, 30))
+        self.assertEqual((len(stats["trend"]), stats["loan_count"], stats["page"].paginator.count), (7, 1, 2))
+        self.assertEqual(self.client.get(url, {"owner": self.other.pk}).context["total"], 0)
+
+    def test_stats_validation_and_monthly(self):
+        self.client.force_login(self.manager)
+        url = reverse("recovery_stats")
+        today = timezone.localdate()
+        for data in [{"start": today, "end": today - timedelta(days=1)}, {"end": today + timedelta(days=1)},
+                     {"start": today - timedelta(days=366)}, {"owner": "invalid"}]:
+            self.assertTrue(self.client.get(url, data).context["form"].errors)
+        response = self.client.get(url, {"start": today - timedelta(days=60)})
+        self.assertContains(response, "월별 회수 추이")
+        self.assertIsNone(response.context["ratio"])
+
+    def test_stats_pagination(self):
+        self.client.force_login(self.manager)
+        today = timezone.localdate().isoformat()
+        rows = [{"posted": today, "amount": 2, "id": str(n)} for n in range(21)]
+        AccountStatement.objects.create(loan=self.loan, account="STAT", checked_at=timezone.now(), charges=[], deposits=rows)
+        response = self.client.get(reverse("recovery_stats"), {"page": 2, "owner": "unknown"})
+        self.assertEqual(len(response.context["page"]), 1)
+        self.assertEqual(response.context["total"], 42)
+        self.assertContains(response, "owner=unknown")
+
     def test_legal_tabs_and_unassigned_access(self):
         self.client.force_login(self.worker)
         for kind in ("order", "suit", "execution", "attachment", "injunction"):
