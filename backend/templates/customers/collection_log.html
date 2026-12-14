@@ -1,0 +1,61 @@
+{% extends "customers/work_base.html" %}
+{% load static %}
+{% block title %}회수관리 | 채권 관리 시스템{% endblock %}
+{% block work %}
+<link rel="stylesheet" href="{% static 'css/adjustment.css' %}">
+<style>
+.log-fields { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr)); gap:1rem; margin:1rem 0; }
+.log-fields select,.log-fields textarea { width:100%; font:inherit; color:inherit; border:1px solid var(--line); background:#fffcf8; border-radius:6px; padding:.55em; }
+.log-fields .memo { grid-column:1/-1; }
+.activity { border-top:1px solid var(--line); margin-top:1rem; padding-top:1rem; overflow-wrap:anywhere; }
+.activity small { display:block; margin-top:.4rem; color:#71543f; }
+.activity p { white-space:pre-wrap; }
+.log-status { border-left:4px solid var(--brown); padding:.5em 1em; background:#efe2cf; }
+</style>
+<div class="adjustment">
+  <a href="{% url 'loan_detail' loan.pk %}">← 채권 상세</a>
+  <h1>회수관리</h1>
+  <p>{{ loan.customer.name }} · {{ loan.customer.member_number }} · {{ loan.name }} · 잔액 {{ loan.balance|floatformat:"0g" }}원</p>
+  {% for message in messages %}<p role="status" class="log-status">{{ message }}</p>{% endfor %}
+  <section>
+    <h2>회수 활동 등록</h2>
+    <p>연락과 납입 약속을 기록합니다. 실제 발송이나 입금 처리는 이루어지지 않습니다.</p>
+    <form method="post">
+      {% csrf_token %}{{ form.non_field_errors }}
+      <div class="log-fields">
+        {% for field in form %}
+          <div{% if field.name == "note" %} class="memo"{% endif %}>
+            {{ field.label_tag }}{{ field }}{{ field.errors }}
+          </div>
+        {% endfor %}
+      </div>
+      <button>활동 저장</button>
+    </form>
+  </section>
+  <section>
+    <h2>활동 이력 · {{ page.paginator.count }}건</h2>
+    <nav aria-label="활동 유형" style="margin-top:1rem">
+      <a href="{% url 'collection_log' loan.pk %}" {% if not channel %}aria-current="page"{% endif %}>전체</a>
+      {% for key,label in channels %}
+        <a href="?channel={{ key|urlencode }}" {% if key == channel %}aria-current="page"{% endif %}>{{ label }}</a>
+      {% endfor %}
+    </nav>
+    {% for entry in page %}
+      <article class="activity">
+        <strong>{{ entry.channel }} · {{ entry.result }}</strong>
+        <small>{{ entry.created_at|date:"Y.m.d H:i" }} · {{ entry.author.get_full_name|default:entry.author.username }}</small>
+        <p>{{ entry.note }}</p>
+        {% if entry.promise_date %}<div>납입 약속　{{ entry.promise_date|date:"Y.m.d" }} · {{ entry.promise_amount|floatformat:"0g" }}원</div>{% endif %}
+        {% if entry.follow_up %}<div>다음 연락　{{ entry.follow_up|date:"Y.m.d" }}</div>{% endif %}
+      </article>
+    {% empty %}<p>해당 활동 기록이 없습니다.</p>{% endfor %}
+    {% if page.has_other_pages %}
+      <nav aria-label="이력 페이지">
+        {% if page.has_previous %}<a href="?channel={{ channel|urlencode }}&amp;page={{ page.previous_page_number }}">이전</a>{% endif %}
+        {{ page.number }} / {{ page.paginator.num_pages }}
+        {% if page.has_next %}<a href="?channel={{ channel|urlencode }}&amp;page={{ page.next_page_number }}">다음</a>{% endif %}
+      </nav>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

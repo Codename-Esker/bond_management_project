@@ -134,3 +134,67 @@ class CaseScan(models.Model):
     is_capture = models.BooleanField(default=False)
     case_reference = models.CharField(max_length=100, blank=True)
     receipt_date = models.DateField(null=True, blank=True)
+
+
+class CollectionEntry(models.Model):
+    CHANNELS = [(v, v) for v in ("전화", "방문", "문자", "우편", "메신저", "기타 추심")]
+    RESULTS = [(v, v) for v in ("상담 완료", "부재", "발송 기록", "납입 약속", "재연락 요청", "기타")]
+
+    loan = models.ForeignKey(Loan, on_delete=models.CASCADE, related_name="collection_entries")
+    author = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    created_at = models.DateTimeField(auto_now_add=True)
+    channel = models.CharField("활동 유형", max_length=12, choices=CHANNELS)
+    result = models.CharField("처리 결과", max_length=12, choices=RESULTS)
+    note = models.TextField("활동 내용", max_length=1500)
+    promise_date = models.DateField("납입 약속일", null=True, blank=True)
+    promise_amount = models.PositiveBigIntegerField("약속 금액(원)", null=True, blank=True)
+    follow_up = models.DateField("다음 연락일", null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at", "-pk"]
+
+
+class CallNote(models.Model):
+    loan = models.ForeignKey(Loan, on_delete=models.CASCADE, related_name="calls")
+    author = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    agent = models.CharField(max_length=320)
+    created_at = models.DateTimeField(auto_now_add=True)
+    caller = models.CharField(max_length=32, blank=True)
+    receiver = models.CharField(max_length=32)
+    body = models.TextField(max_length=2000)
+
+    class Meta:
+        ordering = ["-created_at", "-pk"]
+
+
+class Asset(models.Model):
+    loan = models.ForeignKey(Loan, on_delete=models.CASCADE, related_name="assets")
+    kind = models.CharField(max_length=12)
+    identifier = models.CharField(max_length=200)
+    description = models.CharField(max_length=160)
+    registration = models.BinaryField(blank=True)
+    extension = models.CharField(max_length=4, blank=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["loan", "kind", "identifier"], name="unique_loan_asset")
+        ]
+
+
+class MarketPrice(models.Model):
+    asset = models.ForeignKey(Asset, on_delete=models.CASCADE, related_name="prices")
+    source = models.CharField(max_length=30)
+    day = models.DateField()
+    amount = models.PositiveBigIntegerField()
+    reference = models.CharField(max_length=200, blank=True)
+
+    class Meta:
+        ordering = ["-day", "-pk"]
+
+
+class VehicleLien(models.Model):
+    asset = models.ForeignKey(Asset, on_delete=models.CASCADE, related_name="liens")
+    lender = models.CharField("채권자", max_length=80)
+    amount = models.PositiveBigIntegerField("채권최고액(원)")
+    as_of = models.DateField("확인일")
+    source = models.CharField("확인 자료", max_length=100)

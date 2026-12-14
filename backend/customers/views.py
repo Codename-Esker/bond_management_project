@@ -8,6 +8,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_POST
 
 from .access import assigned_loans
+from .desk_tools import call_context
 from .collections_rules import notice_for_days, overdue_charges, payment_status
 from .portfolio import portfolio
 from .forms import CustomerForm, SearchForm, SEARCH_FIELDS
@@ -76,6 +77,7 @@ def render_loan_detail(request, loan, loans, *, action=None, form=None, search=N
     latest_plan = CaseScan.objects.rehab_plans(loan.pk).defer("original").first()
     return render(request, "customers/workspace.html", {
         "latest_plan": latest_plan,
+        **call_context(request, loan),
         "action": action, "search": search, "results": results, "loans": loans, "loan": loan, "form": form, "days": days, "stage": stage,
     })
 

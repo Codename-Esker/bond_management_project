@@ -6,6 +6,7 @@
 <link rel="stylesheet" href="{% static 'css/loan-dialogs.css' %}">
 <link rel="stylesheet" href="{% static 'css/credit-report.css' %}">
 <link rel="stylesheet" href="{% static 'css/notice.css' %}">
+<link rel="stylesheet" href="{% static 'css/desk-tools.css' %}?v=72">
 <div class="desk">
   <aside class="rail">
     <h2>채권 목록 <small>{{ loans|length }}건</small></h2>
@@ -28,6 +29,11 @@
         </tbody>
       </table>
     </nav>
+    <div class="stepper">
+      <button type="button" data-step="-1" disabled>이전</button>
+      <span aria-live="polite"></span>
+      <button type="button" data-step="1" disabled>다음</button>
+    </div>
   </aside>
   <section class="detail">
     <div class="detail-heading"><h1>채권 상세</h1>
@@ -46,7 +52,8 @@
     <span>주민등록번호 <strong>{{ loan.customer.birth_prefix }} - *******</strong></span>
   </div>
   <div class="panels">
-    <section><h2>채권 정보 <button type="button" data-open="credit-dialog">자세히</button></h2><dl>
+    <section><h2>채권 정보 <button type="button" data-open="credit-dialog">자세히</button>
+      {% if asset_type %}<a class="asset-link" href="{% url 'collateral' loan.pk %}">{% if asset_type == 'vehicle' %}차량정보{% else %}부동산정보{% endif %}</a>{% endif %}</h2><dl>
         <div><dt>대출명</dt><dd>{{ loan.name }}</dd></div>
         <div><dt>대출금액</dt><dd>{{ loan.principal|floatformat:"0g" }}원</dd></div>
         <div><dt>대출잔액</dt><dd>{{ loan.balance|floatformat:"0g" }}원</dd></div>
@@ -73,13 +80,16 @@
         <div><dt>직장 유선번호</dt><dd>{{ loan.customer.work_phone }}</dd></div>
     </dl></section>
   </div>
+  {% include "customers/calls.html" %}
   {% include "customers/loan_dialogs.html" %}
-  <div class="actions">
+  <div class="actions" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,8em),1fr))">
     <button type="button" data-open="credit-dialog">신용정보조회</button><a class="notice-link" href="{% url 'notice_preview' loan.pk %}" target="_blank" rel="noopener">문서발송</a><a class="notice-link" href="{% url 'adjustment' loan.pk 'rehab' %}">채무재조정</a>
+    {% if not user.is_superuser %}<a class="notice-link" href="{% url 'receipts' loan.pk %}">회수관리</a>{% endif %}
+    <a class="notice-link" href="{% url 'collection_log' loan.pk %}">{% if user.is_superuser %}회수관리{% else %}회수 활동 기록{% endif %}</a>
   </div>
     {% else %}<p>현재 배정된 채권이 없습니다.</p>{% endif %}
   </section>
 </div>
-<script defer src="{% static 'js/loan-desk.js' %}?v=compact2"></script>
+<script defer src="{% static 'js/loan-desk.js' %}?v=step071"></script>
 <script defer src="{% static 'js/loan-dialogs.js' %}?v=report1"></script>
 {% endblock %}

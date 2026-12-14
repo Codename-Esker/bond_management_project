@@ -1,0 +1,4 @@
+<span class="record-buttons">
+  {% if kind != "registration" %}<a href="{% url 'record_action' loan.pk kind item.pk 'edit' %}">수정</a>{% endif %}
+  {% if user.is_superuser %}<a class="remove" href="{% url 'record_action' loan.pk kind item.pk 'delete' %}">{% if kind == "registration" %}등록증 {% endif %}삭제</a>{% endif %}
+</span>
