@@ -1,0 +1,76 @@
+{% extends "customers/work_base.html" %}
+{% load static %}
+{% block title %}{{ title }} | 법적조치{% endblock %}
+{% block work %}
+<link rel="stylesheet" href="{% static 'css/desk-tools.css' %}?v=72">
+<style>
+.legal-grid {display:grid; grid-template-columns:minmax(220px,1fr) minmax(0,2.3fr); gap:1rem}
+.legal-grid .entry-link {display:block; padding:.8em; border-bottom:1px solid var(--line); text-decoration:none; overflow-wrap:anywhere}
+.legal-grid .entry-link[aria-current] {background:#eee4d8; border-left:4px solid var(--brown)}
+.legal-grid small {display:block; margin-top:.45em; color:#685240}
+.legal-grid .due {color:#913918; font-weight:bold}
+.legal-fields {display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.8em; margin:1em 0}
+.legal-fields label {display:block; margin-bottom:.25em}
+.legal-fields select {margin:0}
+.legal-fields .wide {grid-column:1/-1}
+.legal-fields textarea {border:1px solid var(--line); border-radius:5px; background:#fffcf8; color:inherit}
+@media(max-width:760px){.legal-grid,.legal-fields {grid-template-columns:1fr}}
+</style>
+<div class="tools">
+<a href="{% url 'loan_detail' loan.pk %}">← 채권 상세</a>
+<h1>법적조치</h1>
+<p>{{ loan.customer.name }} · {{ loan.customer.member_number }} · {{ loan.name }} · 잔액 {{ loan.balance|floatformat:"0g" }}원</p>
+<nav aria-label="법적조치 유형">
+{% for value,label in types %}<a href="{% url 'legal_cases' loan.pk value %}" {% if value == kind %}aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
+</nav>
+{% for message in messages %}<p role="status">{{ message }}</p>{% endfor %}
+<div class="legal-grid">
+<aside>
+<section>
+<h2>{{ title }} · {{ cases|length }}건</h2>
+<p><a href="{% url 'legal_cases' loan.pk kind %}">＋ 새 사건 등록</a></p>
+{% for item in cases %}
+<a class="entry-link" href="{% url 'legal_detail' loan.pk kind item.pk %}" {% if item.pk == case.pk %}aria-current="page"{% endif %}>
+<strong>{{ item.number|default:"번호 미등록" }} · #{{ item.pk }}</strong>
+<small>{{ item.court|default:"법원 미등록" }} · {{ item.status }}</small>
+{% if item.next_date %}<small {% if item.next_date <= today %}class="due"{% endif %}>확인일 {{ item.next_date|date:"Y.m.d" }} {% if item.next_date == today %}· 오늘{% elif item.next_date < today %}· 경과{% endif %}</small>{% endif %}
+</a>
+{% empty %}<p>등록된 사건이 없습니다.</p>{% endfor %}
+</section>
+<a href="https://ssgo.scourt.go.kr/ssgo/index.on" target="_blank" rel="noopener noreferrer">법원사건 조회하기 ↗</a>
+</aside>
+<div>
+<section>
+{% if deleting %}
+<h2>{{ title }} 사건 삭제</h2>
+<p>{{ case.court }} · {{ case.number|default:"번호 미등록" }} · #{{ case.pk }}</p>
+<p role="alert">이 사건과 진행 이력 {{ events|length }}건이 함께 삭제됩니다. 삭제하면 되돌릴 수 없습니다.</p>
+<form method="post">{% csrf_token %}<input type="hidden" name="version" value="{{ version }}">
+<button name="confirm" value="yes" style="background:#8a3321">삭제 확인</button>
+<a href="{% url 'legal_detail' loan.pk kind case.pk %}">취소</a></form>
+{% else %}
+<h2>{{ title }} {% if case %}사건 수정 및 진행 기록{% else %}새 사건 등록{% endif %}</h2>
+<p>내부 관리용 기록입니다. 법원에 접수되거나 자동으로 갱신되지 않습니다.</p>
+<form method="post">
+{% csrf_token %}<input type="hidden" name="version" value="{{ version }}">
+{{ form.non_field_errors }}
+<div class="legal-fields">
+{% for field in form %}<div {% if field.name == "note" %}class="wide"{% endif %}>{{ field.label_tag }}{{ field }}{{ field.errors }}</div>{% endfor %}
+</div>
+<p>사건번호가 없어도 등록할 수 있습니다. 종결로 저장하면 다음 확인일이 해제됩니다.</p>
+<button>{% if case %}수정 및 이력 저장{% else %}사건 등록{% endif %}</button>
+{% if case and user.is_superuser %}<span class="record-buttons"><a class="remove" href="{% url 'legal_delete' loan.pk kind case.pk %}">사건 삭제</a></span>{% endif %}
+</form>
+{% endif %}
+</section>
+{% if case %}
+<section><h2>사건 진행 이력 · {{ events|length }}건</h2>
+{% for event in events %}<article>
+<strong>{{ event.status }} · {% firstof event.author.get_full_name event.author.username %}</strong>
+<small>{{ event.created_at|date:"Y.m.d H:i:s" }}</small>
+<p>{{ event.note|linebreaksbr }}</p>
+{% if event.changes %}<small>{{ event.changes|linebreaksbr }}</small>{% endif %}
+</article>{% endfor %}</section>
+{% endif %}
+</div></div></div>
+{% endblock %}

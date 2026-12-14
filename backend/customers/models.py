@@ -198,3 +198,40 @@ class VehicleLien(models.Model):
     amount = models.PositiveBigIntegerField("채권최고액(원)")
     as_of = models.DateField("확인일")
     source = models.CharField("확인 자료", max_length=100)
+
+
+class LegalCase(models.Model):
+    TYPES = [
+        ("order", "지급명령"), ("suit", "소장"), ("execution", "강제집행"),
+        ("attachment", "가압류"), ("injunction", "가처분"),
+    ]
+    loan = models.ForeignKey(Loan, on_delete=models.CASCADE, related_name="legal_cases")
+    kind = models.CharField(max_length=16, choices=TYPES)
+    court = models.CharField("관할 법원", max_length=100, blank=True)
+    number = models.CharField("사건번호", max_length=80, blank=True)
+    filed_on = models.DateField("접수일", null=True, blank=True)
+    amount = models.PositiveBigIntegerField("청구금액(원)", null=True, blank=True)
+    status = models.CharField("진행 상태", max_length=12, choices=[
+        (v, v) for v in ("검토", "준비", "접수", "진행 중", "보류", "종결")
+    ], default="검토")
+    next_date = models.DateField("다음 확인일", null=True, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-updated_at", "-pk"]
+        constraints = [
+            models.UniqueConstraint(fields=["loan", "kind", "court", "number"],
+                                    condition=~models.Q(number=""), name="unique_numbered_case")
+        ]
+
+
+class LegalEvent(models.Model):
+    case = models.ForeignKey(LegalCase, on_delete=models.CASCADE, related_name="events")
+    author = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    created_at = models.DateTimeField(auto_now_add=True)
+    status = models.CharField(max_length=12)
+    note = models.TextField(max_length=2000)
+    changes = models.TextField(blank=True)
+
+    class Meta:
+        ordering = ["-created_at", "-pk"]

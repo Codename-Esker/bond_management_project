@@ -86,6 +86,7 @@
     <button type="button" data-open="credit-dialog">신용정보조회</button><a class="notice-link" href="{% url 'notice_preview' loan.pk %}" target="_blank" rel="noopener">문서발송</a><a class="notice-link" href="{% url 'adjustment' loan.pk 'rehab' %}">채무재조정</a>
     {% if not user.is_superuser %}<a class="notice-link" href="{% url 'receipts' loan.pk %}">회수관리</a>{% endif %}
     <a class="notice-link" href="{% url 'collection_log' loan.pk %}">{% if user.is_superuser %}회수관리{% else %}회수 활동 기록{% endif %}</a>
+    <a class="notice-link" href="{% url 'legal_cases' loan.pk 'order' %}">법적조치</a>
   </div>
     {% else %}<p>현재 배정된 채권이 없습니다.</p>{% endif %}
   </section>

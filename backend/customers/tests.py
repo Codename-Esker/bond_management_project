@@ -34,6 +34,65 @@ class OverdueChargesTests(SimpleTestCase):
 
 
 class WorkEndpointTests(TestCase):
+    def test_legal_tabs_and_unassigned_access(self):
+        self.client.force_login(self.worker)
+        for kind in ("order", "suit", "execution", "attachment", "injunction"):
+            url = reverse("legal_cases", args=[self.loan.pk, kind])
+            self.assertContains(self.client.get(url), "새 사건 등록")
+            self.assertEqual(self.client.post(url, {"note": "검토 시작", "status": "검토"}).status_code, 302)
+        self.assertEqual(self.loan.legal_cases.count(), 5)
+        self.client.force_login(self.other)
+        self.assertEqual(self.client.get(url).status_code, 404)
+        self.assertEqual(self.client.post(url, {"note": "불가", "status": "검토"}).status_code, 404)
+
+    def test_legal_history_and_closure(self):
+        self.client.force_login(self.worker)
+        url = reverse("legal_cases", args=[self.loan.pk, "order"])
+        response = self.client.post(url, {"note": "준비 시작", "status": "준비", "next_date": timezone.localdate()})
+        case = self.loan.legal_cases.get()
+        detail = reverse("legal_detail", args=[self.loan.pk, "order", case.pk])
+        self.assertRedirects(response, detail)
+        version = self.client.get(detail).context["version"]
+        self.loan.secondary_owner = self.other
+        self.loan.save()
+        self.client.force_login(self.other)
+        data = {"court": "가상법원", "number": "TEST-1", "status": "종결", "note": "종결 확인",
+                "next_date": timezone.localdate(), "version": version}
+        self.assertRedirects(self.client.post(detail, data), detail)
+        case.refresh_from_db()
+        self.assertIsNone(case.next_date)
+        self.assertEqual(case.events.first().author, self.other)
+        self.assertContains(self.client.get(detail), "준비 시작")
+        self.assertContains(self.client.get(detail), "준비 → 종결")
+        self.client.post(detail, dict(data, note="오래된 화면"))
+        self.assertEqual(case.events.count(), 2)
+        self.assertEqual(self.client.get(reverse("legal_detail", args=[self.loan.pk, "suit", case.pk])).status_code, 404)
+
+    def test_legal_validation(self):
+        self.client.force_login(self.manager)
+        url = reverse("legal_cases", args=[self.loan.pk, "suit"])
+        data = {"court": "가상법원", "number": "TEST-2", "note": "접수 기록", "status": "접수"}
+        self.client.post(url, data)
+        for invalid in [data, dict(data, court=""), dict(data, number="2", filed_on=timezone.localdate()+timedelta(days=1))]:
+            self.assertTrue(self.client.post(url, invalid).context["form"].errors)
+        self.assertEqual(self.loan.legal_cases.count(), 1)
+
+    def test_legal_delete_admin_only(self):
+        self.client.force_login(self.worker)
+        url = reverse("legal_cases", args=[self.loan.pk, "suit"])
+        result = self.client.post(url, {"status": "준비", "note": "연습"})
+        case = self.loan.legal_cases.get()
+        delete = reverse("legal_delete", args=[self.loan.pk, "suit", case.pk])
+        data = {"confirm": "yes", "version": case.updated_at.isoformat()}
+        self.assertNotContains(self.client.get(result.url), delete)
+        self.assertEqual(self.client.post(delete, data).status_code, 403)
+        self.client.force_login(self.manager)
+        self.assertContains(self.client.get(delete), "진행 이력 1건")
+        self.assertEqual(self.client.post(delete, {"version": data["version"]}).status_code, 400)
+        self.assertRedirects(self.client.post(delete, data), url)
+        self.assertFalse(self.loan.legal_cases.exists())
+        self.assertFalse(case.events.exists())
+
     def record_url(self, kind, item, action="edit"):
         return reverse("record_action", args=[self.loan.pk, kind, item.pk, action])
 
