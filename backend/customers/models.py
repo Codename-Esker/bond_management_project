@@ -117,7 +117,14 @@ class CaseProgress(models.Model):
     recorded_at = models.DateTimeField(auto_now_add=True)
 
 
+class CaseScanQuerySet(models.QuerySet):
+    def rehab_plans(self, loan_id):
+        return self.filter(case__loan_id=loan_id, case__kind="rehab").exclude(plan={}).order_by("-pk")
+
+
 class CaseScan(models.Model):
+    objects = CaseScanQuerySet.as_manager()
+
     case = models.ForeignKey(Adjustment, on_delete=models.CASCADE, related_name="scans")
     filename = models.CharField(max_length=255)
     original = models.BinaryField()

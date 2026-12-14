@@ -1,7 +1,7 @@
 <dialog id="search-dialog" aria-labelledby="search-title" {% if action == 'search' %}data-initial{% endif %}>
   <h2 id="search-title">고객 검색</h2>
-  <form method="post" action="{% url 'loan_detail' loan.pk %}">
-    {% csrf_token %}<input type="hidden" name="action" value="search">
+  <form method="post" action="{% url 'loan_search' loan.pk %}">
+    {% csrf_token %}
     {{ search.as_p }}
     <button type="submit">검색</button>
   </form>
@@ -25,8 +25,8 @@
 <dialog id="edit-dialog" aria-labelledby="edit-title" {% if action == 'edit' %}data-initial{% endif %}>
   <h2 id="edit-title">고객 정보 수정</h2>
   <p>{{ loan.customer.name }} · {{ loan.customer.member_number }}</p>
-  <form method="post" action="{% url 'loan_detail' loan.pk %}">
-    {% csrf_token %}<input type="hidden" name="action" value="edit">
+  <form method="post" action="{% url 'customer_edit' loan.pk %}">
+    {% csrf_token %}
     {{ form.as_p }}
     <button type="submit">저장</button> <button type="button" data-close>취소</button>
   </form>

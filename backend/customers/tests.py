@@ -1,3 +1,207 @@
-from django.test import TestCase
+from datetime import date, timedelta
+from io import BytesIO, StringIO
+from unittest.mock import patch
 
-# Create your tests here.
+from django.contrib.auth import get_user_model
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.core.management import call_command
+from django.test import SimpleTestCase, TestCase
+from django.urls import reverse
+from django.utils import timezone
+from PIL import Image
+
+from .collections_rules import (
+    is_business_day, notice_for_days, overdue_charges, overdue_status, payment_status,
+)
+from .daily_recovery import daily_recovery
+from .models import CaseScan, Customer, Loan
+
+
+class OverdueChargesTests(SimpleTestCase):
+    def test_weekend_charge_enters_overdue_total_on_next_business_day(self):
+        charges = [
+            {"due": "2026-11-30", "amount": 100},
+            {"due": "2026-12-12", "amount": 200},
+        ]
+        saturday_due = date(2026, 12, 12)
+        sunday = date(2026, 12, 13)
+        monday = date(2026, 12, 14)
+
+        self.assertEqual(overdue_status(saturday_due, sunday, 200)[0], 0)
+        self.assertEqual(overdue_charges(charges, sunday), 100)
+        self.assertEqual(overdue_status(saturday_due, monday, 200)[0], 1)
+        self.assertEqual(overdue_charges(charges, monday), 300)
+
+
+class WorkEndpointTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        users = get_user_model().objects
+        cls.manager = users.create_user(username="manager", is_superuser=True)
+        cls.worker = users.create_user(username="worker")
+        cls.other = users.create_user(username="other")
+        cls.customer = Customer.objects.create(
+            member_number="TEST-1", name="테스트", birth_prefix="900101", phone="010-1111-2222",
+        )
+        cls.loan = Loan.objects.create(
+            customer=cls.customer, primary_owner=cls.worker, name="실습 채권",
+            principal=100, balance=100, start_date=date(2026, 1, 1), due_date=date(2027, 1, 1),
+            payment_day=1, repayment="분할", installment=10,
+        )
+
+    def test_portfolio_search_open_and_assignment(self):
+        self.client.force_login(self.worker)
+        response = self.client.post(reverse("portfolio_search"), {"member": "TEST-1"})
+        self.assertContains(response, "실습 채권")
+        response = self.client.post(reverse("loans_open"), {"loans": [self.loan.pk]})
+        self.assertRedirects(response, reverse("loan_detail", args=[self.loan.pk]))
+        self.assertEqual(self.client.session["desk_loan_ids"], [self.loan.pk])
+
+        payload = {"loans": [self.loan.pk], "new_primary": self.other.pk}
+        self.assertEqual(self.client.post(reverse("loans_assign"), payload).status_code, 403)
+        self.client.force_login(self.manager)
+        self.assertRedirects(self.client.post(reverse("loans_assign"), payload), reverse("workspace"))
+        self.loan.refresh_from_db()
+        self.assertEqual(self.loan.primary_owner, self.other)
+
+    def test_secondary_access_and_unassignment(self):
+        detail = reverse("loan_detail", args=[self.loan.pk])
+        for owner, expected in [(self.other.pk, 200), ("none", 404)]:
+            self.client.force_login(self.manager)
+            result = self.client.post(reverse("loans_assign"), {
+                "loans": [self.loan.pk], "new_secondary": owner,
+            })
+            self.assertRedirects(result, reverse("workspace"))
+            self.loan.refresh_from_db()
+            self.assertEqual(self.loan.primary_owner, self.worker)
+            self.client.force_login(self.other)
+            self.assertEqual(self.client.get(detail).status_code, expected)
+
+    def test_customer_edit_and_detail_search(self):
+        self.client.force_login(self.worker)
+        edit_url = reverse("customer_edit", args=[self.loan.pk])
+        self.assertEqual(self.client.get(edit_url).status_code, 405)
+        response = self.client.post(edit_url, {"phone": "invalid"})
+        self.assertEqual(response.context["action"], "edit")
+        self.assertIn("phone", response.context["form"].errors)
+        response = self.client.post(edit_url, {"phone": "01033334444"})
+        self.assertRedirects(response, reverse("loan_detail", args=[self.loan.pk]))
+        self.customer.refresh_from_db()
+        self.assertEqual(self.customer.phone, "010-3333-4444")
+        response = self.client.post(reverse("loan_search", args=[self.loan.pk]), {"field": "phone", "query": "3333"})
+        self.assertEqual(list(response.context["results"]), [self.loan])
+
+    def test_case_reference_capture_and_scan(self):
+        self.client.force_login(self.worker)
+        args = [self.loan.pk, "bankruptcy"]
+        target = reverse("adjustment", args=args)
+        response = self.client.post(reverse("case_reference", args=args), {"reference": "2026-01"})
+        self.assertRedirects(response, target)
+
+        image = BytesIO()
+        Image.new("RGB", (1, 1)).save(image, format="PNG")
+        png = image.getvalue()
+        for route, field in [("case_capture", "image"), ("case_upload", "scan")]:
+            with self.subTest(route=route):
+                response = self.client.post(
+                    reverse(route, args=args), {field: SimpleUploadedFile("test.png", png)},
+                )
+                self.assertRedirects(response, target)
+        capture = CaseScan.objects.get(case__loan=self.loan, is_capture=True)
+        scan = CaseScan.objects.get(case__loan=self.loan, is_capture=False)
+        self.assertEqual((capture.case_reference, bytes(scan.original)), ("2026-01", png))
+
+
+class OverdueTests(SimpleTestCase):
+    def test_weekend_due_starts_monday_then_counts_calendar_days(self):
+        due = date(2026, 12, 5)
+        for offset, expected in [(0, 0), (1, 0), (2, 1), (8, 7)]:
+            with self.subTest(offset=offset):
+                self.assertEqual(overdue_status(due, due + timedelta(days=offset), 1)[0], expected)
+
+    def test_holiday_followed_by_weekend(self):
+        due = date(2026, 12, 25)
+        self.assertEqual(overdue_status(due, date(2026, 12, 27), 1)[0], 0)
+        self.assertEqual(overdue_status(due, date(2026, 12, 28), 1)[0], 1)
+
+    def test_legal_review_still_uses_business_days(self):
+        due = date(2026, 1, 5)
+        days = [due + timedelta(days=i) for i in range(1, 120)]
+        working = [day for day in days if is_business_day(day)]
+        self.assertNotIn("법조치", overdue_status(due, working[58], 1)[1])
+        self.assertIn("법조치", overdue_status(due, working[59], 1)[1])
+
+    def test_pending_does_not_generate_notice(self):
+        self.assertIsNone(notice_for_days(None))
+
+
+class LoanWorkflowTests(TestCase):
+    def setUp(self):
+        self.today = timezone.localdate()
+        self.worker = get_user_model().objects.create_user("worker")
+        self.other = get_user_model().objects.create_user("other")
+        call_command("demo_statement", stdout=StringIO())
+        self.loan = Loan.objects.get(statement__account="DEMO-VA-001")
+        self.loan.primary_owner = self.worker
+        self.loan.save(update_fields=["primary_owner"])
+        self.client.force_login(self.worker)
+
+    def test_document_and_stage_boundaries(self):
+        due = date(2026, 1, 5)
+        statement = self.loan.statement
+        statement.charges = [{"id": "fee", "due": due.isoformat(), "amount": 100000}]
+        statement.save()
+        url = reverse("notice_preview", args=[self.loan.pk])
+        for days, title in [(6, None), (7, "독촉장"), (14, "독촉장"), (15, "내용증명"),
+                            (20, "내용증명"), (21, "기한이익상실 통지서")]:
+            with self.subTest(days=days), patch("django.utils.timezone.localdate", return_value=due + timedelta(days=days)):
+                response = self.client.get(url)
+                self.assertEqual(response.context["notice_title"], title)
+                self.assertEqual(response.context["stage"], f"{title} 검토" if title else "초기 연체")
+
+    def test_notice_excludes_weekend_installment_until_monday(self):
+        statement = self.loan.statement
+        statement.charges = [
+            {"id": "old", "due": "2026-01-05", "amount": 100000},
+            {"id": "sat", "due": "2026-01-17", "amount": 50000},
+        ]
+        statement.deposits = [{"id": "partial", "posted": "2026-01-16", "amount": 40000}]
+        statement.save()
+        for day, amount in [(18, 60000), (19, 110000)]:
+            with self.subTest(day=day), patch("django.utils.timezone.localdate", return_value=date(2026, 1, day)):
+                result = self.client.get(reverse("notice_preview", args=[self.loan.pk]))
+                self.assertEqual(result.context["notice_title"], "독촉장")
+                self.assertEqual(result.context["overdue_amount"], amount)
+
+    def test_stale_statement(self):
+        self.assertEqual(payment_status(self.loan, self.today + timedelta(days=1)), (None, "입금 확인 대기"))
+
+    def test_partial_and_split_recovery(self):
+        statement = self.loan.statement
+        statement.deposits = []
+        for index, amount in enumerate([40000, 60000]):
+            statement.deposits.append({"id": str(index), "posted": self.today.isoformat(), "amount": amount})
+            statement.save()
+            report = daily_recovery(self.today, [])
+            self.assertEqual(report["normalized"], index)
+            self.assertEqual(len(report["records"]), index + 1)
+            self.assertEqual(report["records"][0][-1], ["연체 잔여", "정상화"][index])
+        self.assertEqual(report["total"], 100000)
+        self.assertEqual(payment_status(self.loan, self.today)[0], 0)
+
+    def test_reassignment_and_reimport(self):
+        call_command("demo_statement", paid=True, stdout=StringIO())
+        self.loan.primary_owner = self.other
+        self.loan.save(update_fields=["primary_owner"])
+        call_command("demo_statement", paid=True, stdout=StringIO())
+        report = daily_recovery(self.today, [self.worker, self.other])
+        self.assertEqual(report["bars"], [["worker", 100000], ["other", 0]])
+        self.assertEqual(self.client.get(reverse("loan_detail", args=[self.loan.pk])).status_code, 404)
+
+    def test_worker_cannot_assign(self):
+        result = self.client.post(reverse("loans_assign"), {
+            "loans": [self.loan.pk], "new_primary": self.other.pk,
+        })
+        self.assertEqual(result.status_code, 403)
+        self.loan.refresh_from_db()
+        self.assertEqual(self.loan.primary_owner, self.worker)
