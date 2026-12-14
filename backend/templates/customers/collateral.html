@@ -2,7 +2,7 @@
 {% load static %}
 {% block title %}담보 정보{% endblock %}
 {% block work %}
-<link rel="stylesheet" href="{% static 'css/desk-tools.css' %}">
+<link rel="stylesheet" href="{% static 'css/desk-tools.css' %}?v=72">
 <div class="tools">
 <a href="{% url 'loan_detail' loan.pk %}">← 채권 상세</a>
 <h1>{% if vehicle %}차량정보{% else %}부동산정보{% endif %}</h1>
@@ -13,10 +13,10 @@
 <details {% if not asset or forms.add.errors %}open{% endif %}><summary>+ {% if vehicle %}차량{% else %}채무자 명의 부동산{% endif %} 등록</summary>
 <form method="post">{% csrf_token %}{{ forms.add.as_p }}<button name="action" value="add">등록</button></form></details>
 {% if asset %}
-<section><h2>{{ asset.identifier }}</h2><p>{{ asset.description }}</p>
+<section><h2>{{ asset.identifier }} {% include "customers/record_buttons.html" with kind="asset" item=asset %}</h2><p>{{ asset.description }}</p>
 {% if vehicle %}
-{% if asset.extension %}<a href="{% url 'registration' loan.pk asset.pk %}">차량등록증 내려받기</a>{% endif %}
-<details {% if forms.scan.errors %}open{% endif %}><summary>차량등록증 {% if asset.extension %}교체 (기존 파일 덮어쓰기){% else %}첨부{% endif %}</summary>
+{% if asset.extension %}<a href="{% url 'registration' loan.pk asset.pk %}">차량등록증 내려받기</a>{% include "customers/record_buttons.html" with kind="registration" item=asset %}{% endif %}
+<details {% if forms.scan.errors %}open{% endif %}><summary>차량등록증 {% if asset.extension %}수정 (기존 파일 덮어쓰기){% else %}첨부{% endif %}</summary>
 <form method="post" enctype="multipart/form-data">{% csrf_token %}<input type="hidden" name="asset" value="{{ asset.pk }}">{{ forms.scan.as_p }}<button name="action" value="scan">등록증 저장</button></form></details>
 {% endif %}
 <nav><a href="#market">{% if vehicle %}차량시세{% else %}부동산 시세{% endif %}</a>
@@ -52,13 +52,13 @@
 {% endif %}
 <details {% if forms.price.errors or not stats.samples %}open{% endif %}><summary>비교 자료 등록</summary>
 <form method="post">{% csrf_token %}<input type="hidden" name="asset" value="{{ asset.pk }}">{{ forms.price.as_p }}<button name="action" value="price">가격 저장</button></form></details>
-{% for price in asset.prices.all %}<article>{{ price.day|date:"Y.m.d" }} · {{ price.source }} · <strong>{{ price.amount|floatformat:"0g" }}원</strong>　{{ price.reference }}</article>{% endfor %}
+{% for price in asset.prices.all %}<article>{{ price.day|date:"Y.m.d" }} · {{ price.source }} · <strong>{{ price.amount|floatformat:"0g" }}원</strong>　{{ price.reference }}{% include "customers/record_buttons.html" with kind="price" item=price %}</article>{% endfor %}
 </section>
 {% if vehicle %}
 <section id="liens"><h2>차량 담보채권 조회</h2>
 <p><a href="https://www.car365.go.kr/" target="_blank" rel="noopener noreferrer">자동차365 열기 ↗</a> · <a href="{% url 'credit_report' loan.pk %}" target="_blank" rel="noopener noreferrer">고객 모의 신용정보 ↗</a></p>
 <p>차량별로 등록한 담보 내역입니다. 모의 신용정보는 차량 저당권을 증명하지 않습니다.</p>
-{% for lien in asset.liens.all %}<article>{{ lien.as_of|date:"Y.m.d" }} · {{ lien.lender }} · 채권최고액 {{ lien.amount|floatformat:"0g" }}원 · {{ lien.source }}</article>
+{% for lien in asset.liens.all %}<article>{{ lien.as_of|date:"Y.m.d" }} · {{ lien.lender }} · 채권최고액 {{ lien.amount|floatformat:"0g" }}원 · {{ lien.source }}{% include "customers/record_buttons.html" with kind="lien" item=lien %}</article>
 {% empty %}<p>등록 자료 없음 · 담보 설정 여부 미확인</p>{% endfor %}
 <details {% if forms.lien.errors %}open{% endif %}><summary>담보 확인 자료 등록</summary>
 <form method="post">{% csrf_token %}<input type="hidden" name="asset" value="{{ asset.pk }}">{{ forms.lien.as_p }}<button name="action" value="lien">담보 내역 저장</button></form></details>

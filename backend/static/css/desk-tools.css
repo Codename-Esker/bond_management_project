@@ -20,3 +20,7 @@
 .tools th { background:#eee4d8; }
 .tools td:nth-child(n+4),.tools th:nth-child(n+4) { text-align:right; }
 .tools textarea {width:100%;font:inherit;padding:.5rem;}
+.record-buttons { display:inline-flex; gap:.45rem; margin:.35rem 0 .35rem .6rem; vertical-align:middle; }
+.work .record-buttons a { padding:.28em .75em; border-radius:5px; border:1px solid #a78c75; font-size:15px; font-weight:500; background:#f7efe4; text-decoration:none; }
+.work .record-buttons a.remove { color:#8a3321; border-color:#c8a390; }
+.work .record-buttons a:hover { background:#eadac7; }

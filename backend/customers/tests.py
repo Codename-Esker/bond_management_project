@@ -34,6 +34,88 @@ class OverdueChargesTests(SimpleTestCase):
 
 
 class WorkEndpointTests(TestCase):
+    def record_url(self, kind, item, action="edit"):
+        return reverse("record_action", args=[self.loan.pk, kind, item.pk, action])
+
+    def test_call_edit_preserves_metadata(self):
+        self.client.force_login(self.worker)
+        note = self.loan.calls.create(author=self.worker, agent="원상담자", receiver="010", body="원본")
+        original = note.created_at
+        self.loan.secondary_owner = self.other
+        self.loan.save()
+        self.client.force_login(self.other)
+        url = self.record_url("call", note)
+        self.assertContains(self.client.get(url), "원본")
+        self.assertEqual(self.client.post(url, {"body": "수정", "agent": "변경", "receiver": "123"}).status_code, 302)
+        note.refresh_from_db()
+        self.assertEqual((note.body, note.agent, note.receiver, note.created_at), ("수정", "원상담자", "010", original))
+        self.client.force_login(self.manager)
+        delete = self.record_url("call", note, "delete")
+        self.assertContains(self.client.get(delete), "삭제 확인")
+        self.assertEqual(self.client.post(delete).status_code, 400)
+        self.assertTrue(self.loan.calls.exists())
+        self.client.post(delete, {"confirm": "yes"})
+        self.assertFalse(self.loan.calls.exists())
+
+    def test_worker_never_deletes(self):
+        url, asset = self.make_asset("자동차담보대출")
+        note = self.loan.calls.create(author=self.worker, agent="상담자", receiver="010", body="원본")
+        price = asset.prices.create(source="엔카", day=timezone.localdate(), amount=30)
+        lien = asset.liens.create(lender="기관", as_of=timezone.localdate(), source="확인", amount=10)
+        for kind, item in [("asset", asset), ("call", note), ("registration", asset), ("price", price), ("lien", lien)]:
+            delete = self.record_url(kind, item, "delete")
+            self.assertEqual(self.client.get(delete).status_code, 403)
+            self.assertEqual(self.client.post(delete, {"confirm": "yes"}).status_code, 403)
+        for page, kind, item in [(url, "asset", asset), (reverse("loan_detail", args=[self.loan.pk]), "call", note)]:
+            response = self.client.get(page)
+            self.assertContains(response, self.record_url(kind, item))
+            self.assertNotContains(response, self.record_url(kind, item, "delete"))
+        self.client.force_login(self.other)
+        self.assertEqual(self.client.post(self.record_url("price", price), {"amount": 1}).status_code, 404)
+
+    def test_vehicle_edit_and_admin_removal(self):
+        url, asset = self.make_asset("차량담보대출")
+        today = timezone.localdate()
+        price = asset.prices.create(source="엔카", day=today, amount=30)
+        lien = asset.liens.create(lender="기관", as_of=today, source="확인", amount=10)
+        asset.registration, asset.extension = b"file", "pdf"
+        asset.save()
+        for kind, item, data in [
+            ("asset", asset, {"identifier": "가상2", "description": "차종"}),
+            ("price", price, {"source": "엔카", "day": today, "amount": 55}),
+            ("lien", lien, {"lender": "수정기관", "amount": 11, "source": "확인", "as_of": today}),
+        ]:
+            edit = self.record_url(kind, item)
+            self.assertContains(self.client.get(edit), "수정 저장")
+            self.assertRedirects(self.client.post(edit, data), url)
+        asset.refresh_from_db()
+        self.assertEqual((asset.identifier, asset.prices.get().amount, asset.liens.get().lender), ("가상2", 55, "수정기관"))
+        self.client.force_login(self.manager)
+        for kind, item in [("registration", asset), ("price", price), ("lien", lien), ("asset", asset)]:
+            delete = self.record_url(kind, item, "delete")
+            self.assertContains(self.client.get(url), delete)
+            self.assertContains(self.client.get(delete), "삭제 확인")
+            self.assertEqual(self.client.post(delete, {"confirm": "yes"}).status_code, 302)
+            if kind == "registration":
+                asset.refresh_from_db()
+                self.assertFalse(asset.registration)
+                self.assertTrue(asset.prices.exists())
+        self.assertFalse(self.loan.assets.exists())
+        self.assertTrue(Loan.objects.filter(pk=self.loan.pk).exists())
+
+    def test_property_edit_and_delete_confirmation(self):
+        url, asset = self.make_asset("주택담보대출")
+        asset.prices.create(source="KB시세", day=timezone.localdate(), amount=100)
+        self.client.force_login(self.manager)
+        self.assertRedirects(self.client.post(self.record_url("asset", asset), {
+            "identifier": "새 주소", "description": "면적 수정",
+        }), url)
+        delete = self.record_url("asset", asset, "delete")
+        self.assertContains(self.client.get(delete), "시세 1건")
+        self.assertTrue(asset.prices.exists())
+        self.client.post(delete, {"confirm": "yes"})
+        self.assertFalse(asset.prices.exists())
+
     def test_call_snapshot_is_server_generated(self):
         self.client.force_login(self.worker)
         url = reverse("add_call", args=[self.loan.pk])

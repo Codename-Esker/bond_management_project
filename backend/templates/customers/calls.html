@@ -16,7 +16,7 @@
   {% for call in calls %}
     <article><strong>{{ call.created_at|date:"Y.m.d H:i:s" }} · {{ call.agent }}</strong>
     <small>{{ call.caller|default:"업무번호 미설정" }} → {{ call.receiver }}</small>
-    <div style="white-space:pre-wrap">{{ call.body }}</div></article>
+    <div style="white-space:pre-wrap">{{ call.body }}</div>{% include "customers/record_buttons.html" with kind="call" item=call %}</article>
   {% endfor %}
   {% if calls.has_previous %}<a href="?calls={{ calls.previous_page_number }}#calls">최근 상담</a>{% endif %}
   {% if calls.has_next %}<a href="?calls={{ calls.next_page_number }}#calls">이전 상담</a>{% endif %}
