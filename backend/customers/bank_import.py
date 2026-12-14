@@ -29,7 +29,7 @@ def validate_history(old, candidate):
         return
     for field, day in (("charges", "due"), ("deposits", "posted")):
         def entries(statement):
-            return {row["id"]: (row[day], row["amount"]) for row in getattr(statement, field)}
+            return {row["id"]: (row[day], row["amount"], row.get("principal"), row.get("interest")) for row in getattr(statement, field)}
         if not entries(old).items() <= entries(candidate).items():
             raise ValueError("기존 약정 또는 입금 거래가 누락·변경됐습니다. 전체 자료를 확인하세요.")
 

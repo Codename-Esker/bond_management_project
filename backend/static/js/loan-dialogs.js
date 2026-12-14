@@ -3,7 +3,7 @@ document.addEventListener("click", (event) => {
     if (opener) {
         const dialog = document.getElementById(opener.dataset.open);
         dialog.showModal();
-        if (dialog.id === "credit-dialog") loadReport(dialog.querySelector(".report-body"));
+        if (dialog.classList.contains("report-popup")) loadReport(dialog.querySelector(".report-body"));
     }
     if (event.target.closest("[data-close]")) event.target.closest("dialog").close();
 });
@@ -13,6 +13,7 @@ document.addEventListener("close", (event) => {
 document.querySelector("dialog[data-initial]")?.showModal();
 
 async function loadReport(body) {
+    body.closest("dialog").scrollTop = 0;
     body.textContent = "조회 중…";
     try {
         const response = await fetch(body.dataset.url, {cache: "no-store"});

@@ -4,7 +4,7 @@
 {% block work %}
 <link rel="stylesheet" href="{% static 'css/loan-desk.css' %}?v=compact2">
 <link rel="stylesheet" href="{% static 'css/loan-dialogs.css' %}">
-<link rel="stylesheet" href="{% static 'css/credit-report.css' %}">
+<link rel="stylesheet" href="{% static 'css/credit-report.css' %}?v=split1">
 <link rel="stylesheet" href="{% static 'css/notice.css' %}">
 <link rel="stylesheet" href="{% static 'css/desk-tools.css' %}?v=72">
 <div class="desk">
@@ -52,7 +52,7 @@
     <span>주민등록번호 <strong>{{ loan.customer.birth_prefix }} - *******</strong></span>
   </div>
   <div class="panels">
-    <section><h2>채권 정보 <button type="button" data-open="credit-dialog">자세히</button>
+    <section><h2>채권 정보 <button type="button" data-open="contract-dialog">자세히</button>
       {% if asset_type %}<a class="asset-link" href="{% url 'collateral' loan.pk %}">{% if asset_type == 'vehicle' %}차량정보{% else %}부동산정보{% endif %}</a>{% endif %}</h2><dl>
         <div><dt>대출명</dt><dd>{{ loan.name }}</dd></div>
         <div><dt>대출금액</dt><dd>{{ loan.principal|floatformat:"0g" }}원</dd></div>
@@ -102,5 +102,5 @@
   </section>
 </div>
 <script defer src="{% static 'js/loan-desk.js' %}?v=step071"></script>
-<script defer src="{% static 'js/loan-dialogs.js' %}?v=report1"></script>
+<script defer src="{% static 'js/loan-dialogs.js' %}?v=split1"></script>
 {% endblock %}

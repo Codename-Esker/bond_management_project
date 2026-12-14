@@ -2,6 +2,7 @@ from zoneinfo import ZoneInfo
 
 from django.conf import settings
 from django.db import models, transaction
+from django.core.validators import MinValueValidator, MaxValueValidator
 from django.utils import timezone
 
 
@@ -48,6 +49,13 @@ class Customer(models.Model):
 
 
 class Loan(models.Model):
+    contract_number = models.CharField("대출계약번호", max_length=64, null=True, blank=True, unique=True)
+    interest_rate = models.DecimalField("약정금리(%)", max_digits=5, decimal_places=2, null=True, blank=True,
+                                        validators=[MinValueValidator(0)])
+    penalty_rate = models.DecimalField("연체금리(%)", max_digits=5, decimal_places=2, null=True, blank=True,
+                                       validators=[MinValueValidator(0)])
+    installment_count = models.PositiveSmallIntegerField("총 회차", null=True, blank=True,
+                                                          validators=[MinValueValidator(1)])
     primary_owner = models.ForeignKey(
         settings.AUTH_USER_MODEL, verbose_name="정담당자", related_name="primary_loans",
         on_delete=models.SET_NULL, null=True, blank=True,
@@ -87,11 +95,15 @@ class AccountStatement(models.Model):
 
 
 class DemoCreditReport(models.Model):
+    guarantee = models.CharField("보증 채무", max_length=100, blank=True)
+    public_info = models.CharField("공공정보", max_length=100, blank=True)
+    adjustment_info = models.CharField("채무조정 정보", max_length=100, blank=True)
     customer = models.OneToOneField(Customer, on_delete=models.CASCADE)
     as_of = models.DateField("모의 보고서 기준일")
 
 
 class DemoExternalDebt(models.Model):
+    overdue_since = models.DateField("연체 발생일", null=True, blank=True)
     report = models.ForeignKey(DemoCreditReport, related_name="debts", on_delete=models.CASCADE)
     lender = models.CharField("가상 금융기관", max_length=60)
     product = models.CharField("대출 구분", max_length=50)
@@ -242,6 +254,30 @@ class PlanReview(models.Model):
     state = models.CharField(max_length=12, choices=STATES)
     plan = models.JSONField(default=dict)
     comment = models.CharField(max_length=500, blank=True)
+
+    class Meta:
+        ordering = ["-pk"]
+
+
+class CreditScore(models.Model):
+    customer = models.ForeignKey(Customer, on_delete=models.CASCADE, related_name="scores")
+    as_of = models.DateField("점수 기준일")
+    nice = models.PositiveSmallIntegerField(null=True, blank=True, validators=[MinValueValidator(1), MaxValueValidator(1000)])
+    kcb = models.PositiveSmallIntegerField(null=True, blank=True, validators=[MinValueValidator(1), MaxValueValidator(1000)])
+
+    class Meta:
+        ordering = ["-as_of", "-pk"]
+        constraints = [models.UniqueConstraint(fields=["customer", "as_of"], name="unique_customer_score_day")]
+
+
+class CreditAccess(models.Model):
+    customer = models.ForeignKey(Customer, on_delete=models.CASCADE, related_name="credit_accesses")
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    viewed_at = models.DateTimeField(auto_now_add=True)
+    report_date = models.DateField(null=True)
+    contracts = models.PositiveIntegerField(null=True)
+    balance = models.PositiveBigIntegerField(null=True)
+    score = models.ForeignKey(CreditScore, on_delete=models.SET_NULL, null=True)
 
     class Meta:
         ordering = ["-pk"]

@@ -8,7 +8,8 @@ class LoanAssignmentAdmin(admin.ModelAdmin):
     list_display = ("id", "customer", "name", "primary_owner", "secondary_owner")
     list_editable = ("primary_owner", "secondary_owner")
     list_select_related = ("customer", "primary_owner", "secondary_owner")
-    fields = ("customer", "name", "primary_owner", "secondary_owner")
+    fields = ("customer", "name", "primary_owner", "secondary_owner", "contract_number",
+              "interest_rate", "penalty_rate", "installment_count")
     readonly_fields = ("customer", "name")
     search_fields = ("customer__member_number", "customer__name")
 

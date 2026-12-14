@@ -12,7 +12,7 @@ from .desk_tools import call_context
 from .collections_rules import notice_for_days, overdue_charges, payment_status
 from .portfolio import portfolio
 from .forms import CustomerForm, SearchForm, SEARCH_FIELDS
-from .models import DemoCreditReport, PlanReview
+from .models import PlanReview
 from .serializers import CustomerSerializer, LoanSearchSerializer
 
 
@@ -79,21 +79,6 @@ def render_loan_detail(request, loan, loans, *, action=None, form=None, search=N
         "latest_plan": latest_plan,
         **call_context(request, loan),
         "action": action, "search": search, "results": results, "loans": loans, "loan": loan, "form": form, "days": days, "stage": stage,
-    })
-
-
-@login_required
-@never_cache
-def credit_report(request, pk):
-    loan = get_object_or_404(assigned_loans(request.user).select_related("statement"), pk=pk)
-    report = DemoCreditReport.objects.filter(customer=loan.customer).first()
-    debts = list(report.debts.order_by("pk")) if report else []
-    days, stage = payment_status(loan, timezone.localdate())
-    return render(request, "customers/credit_report.html", {
-        "loan": loan, "report": report, "debts": debts, "days": days, "stage": stage,
-        "total": sum(debt.balance for debt in debts),
-        "late_count": sum(debt.overdue > 0 for debt in debts),
-        "late_amount": sum(debt.overdue for debt in debts),
     })
 
 

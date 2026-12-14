@@ -36,6 +36,11 @@ def normalize(data):
             if key == "deposits" and day > end:
                 raise ValueError("확인 시점 이후의 입금입니다.")
             unique[ref] = {"id": ref, day_key: day.isoformat(), "amount": amount}
+            if key == "charges" and ("principal" in row or "interest" in row):
+                parts = (row.get("principal"), row.get("interest"))
+                if any(type(value) is not int or value < 0 for value in parts) or sum(parts) != amount:
+                    raise ValueError("회차별 원금과 이자는 0 이상의 정수이며 합계가 약정금과 같아야 합니다.")
+                unique[ref].update(principal=parts[0], interest=parts[1])
         result[key] = sorted(unique.values(), key=lambda r: (r[day_key], r["id"]))
     if not result["charges"]:
         raise ValueError("약정 회차가 필요합니다.")
@@ -44,6 +49,12 @@ def normalize(data):
 
 def prepare_statement(loan, data, previous):
     account, stamp, items = normalize(data)
+    if previous:
+        prior_charges = {row["id"]: row for row in previous.charges}
+        for row in items["charges"]:
+            prior = prior_charges.get(row["id"])
+            if prior and "principal" in prior and "principal" not in row and prior["amount"] == row["amount"]:
+                row.update(principal=prior["principal"], interest=prior["interest"])
     old = {}
     if previous:
         old = {row["id"]: row for row in previous.deposits}

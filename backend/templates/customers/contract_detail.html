@@ -1,0 +1,49 @@
+<div class="rep-person">
+  <strong>{{ loan.customer.name }}</strong> {{ loan.customer.member_number }}
+  <span>{{ loan.name }} · {{ loan.contract_number|default:"계약번호 미등록" }}</span>
+  <small>입금 확인　{{ loan.statement.checked_at|date:"Y.m.d H:i"|default:"자료 대기" }}</small>
+</div>
+<div class="rep-grid emphasis">
+  <div>대출잔액<b>{{ loan.balance|floatformat:"0g" }}원</b></div>
+  <div>미납 약정금<b {% if overdue %}class="negative"{% endif %}>{% if not loan.balance %}0원{% elif overdue != None %}{{ overdue|floatformat:"0g" }}원{% else %}확인 대기{% endif %}</b></div>
+  <div>연체일수<b {% if days %}class="negative"{% endif %}>{% if days != None %}{{ days }}일{% else %}—{% endif %}</b></div>
+  <div>업무 단계<b>{{ stage }}</b></div>
+</div>
+<div class="rep-strip"><strong>최근 신용점수</strong>
+  <b>NICE　{% if score.nice %}{{ score.nice }}점{% else %}미제공{% endif %}</b>
+  <b>KCB　{% if score.kcb %}{{ score.kcb }}점{% else %}미제공{% endif %}</b>
+  <small>저장된 모의 자료 · {{ score.as_of|date:"Y.m.d"|default:"기준일 없음" }}</small>
+</div>
+{% if contracts|length > 1 %}
+<details><summary>당사 다른 계약 보기 · 조회 가능 {{ contracts|length }}건 · 잔액 합계 {{ balance_sum|floatformat:"0g" }}원</summary>
+<div class="rep-scroll"><table><thead><tr><th>계약번호</th><th>대출명</th><th>잔액</th><th>연체일수</th><th>상태</th></tr></thead>
+<tbody>{% for item in contracts %}<tr><td>{{ item.contract_number|default:"미등록" }}</td>
+<td>{% if item.pk == loan.pk %}{{ item.name }} · 현재{% else %}<a href="{% url 'loan_detail' item.pk %}" target="_blank" rel="noopener">{{ item.name }} ↗</a>{% endif %}</td>
+<td>{{ item.balance|floatformat:"0g" }}원</td><td>{% if item.days != None %}{{ item.days }}일{% else %}—{% endif %}</td><td>{{ item.stage }}</td></tr>{% endfor %}</tbody></table></div>
+</details>{% endif %}
+<h3>계약 및 상환 조건</h3>
+<div class="rep-grid">
+  <div>대출명<b>{{ loan.name }}</b></div>
+  <div>대출금액<b>{{ loan.principal|floatformat:"0g" }}원</b></div>
+  <div>대출일자<b>{{ loan.start_date|date:"Y.m.d" }}</b></div>
+  <div>만기일자<b>{{ loan.due_date|date:"Y.m.d" }}</b></div>
+  <div>상환방식<b>{{ loan.repayment }}</b></div>
+  <div>약정일<b>매월 {{ loan.payment_day }}일</b></div>
+  <div>약정금리 / 연체금리<b>{% if loan.interest_rate != None %}연 {{ loan.interest_rate|floatformat:"-2" }}%{% else %}미등록{% endif %} / {% if loan.penalty_rate != None %}연 {{ loan.penalty_rate|floatformat:"-2" }}%{% else %}미등록{% endif %}</b></div>
+  <div>납입금액<b>{{ loan.installment|floatformat:"0g" }}원</b></div>
+  <div>최초 미납 약정일<b>{{ first|date:"Y.m.d"|default:"—" }}</b></div>
+  <div>납입 완료 / 총 회차<b>{% if paid_count != None %}{{ paid_count }}{% else %}—{% endif %} / {{ loan.installment_count|default:"—" }} {% if remaining != None %}· 잔여 {{ remaining }}회{% endif %}</b></div>
+  <div>최근 입금일<b>{{ latest_day|date:"Y.m.d"|default:"—" }}</b></div>
+  <div>최근 입금일 합계<b>{% if latest_day %}{{ latest_amount|floatformat:"0g" }}원{% else %}—{% endif %}</b></div>
+</div>
+<p><b>개인회생</b>　{% if plan %}{% include "customers/plan_values.html" %}{% else %}승인된 변제정보 없음{% endif %}</p>
+<h3>최근 납입 이력 <small>단위 원 · 연체이자 별도</small></h3>
+{% if old %}<p class="negative">오늘 입금자료가 없습니다. 아래 내역과 납입 회차는 마지막 확인 시점 기준입니다.</p>{% endif %}
+<div class="rep-scroll"><table><thead><tr><th>회차</th><th>약정일</th><th>약정 원금</th><th>약정 이자</th><th>약정금</th><th>충당액</th><th>상태</th></tr></thead>
+<tbody>{% for item in history %}<tr><td>{{ item.number }}회</td><td>{{ item.due }}</td><td>{{ item.principal|floatformat:"0g"|default:"—" }}</td><td>{{ item.interest|floatformat:"0g"|default:"—" }}</td><td>{{ item.amount|floatformat:"0g" }}</td><td>{{ item.paid|floatformat:"0g" }}</td><td {% if item.status == '미납' or item.status == '일부 납입' %}class="negative"{% endif %}>{{ item.status }}</td></tr>
+{% empty %}<tr><td colspan="7">확인된 약정 회차가 없습니다.</td></tr>{% endfor %}</tbody></table></div>
+<p>입금액을 오래된 약정부터 충당합니다. 원금·이자 구분이 없는 자료는 ‘—’로 표시합니다.</p>
+{% if deposits %}<details><summary>실제 입금 거래 보기 · {{ deposits|length }}건</summary>
+<div class="rep-scroll"><table><thead><tr><th>입금일</th><th>거래번호</th><th>실제 입금액</th></tr></thead>
+<tbody>{% for row in deposits %}<tr><td>{{ row.posted }}</td><td>{{ row.id }}</td><td>{{ row.amount|floatformat:"0g" }}원</td></tr>{% endfor %}</tbody></table></div></details>{% endif %}
+<div class="rep-foot">당사 계약 기준 · 타기관 채무는 신용정보조회에서 확인하세요.<button type="button" data-close>닫기</button></div>
