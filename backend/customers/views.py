@@ -6,7 +6,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.cache import never_cache
 
-from .collections_rules import payment_status
+from .collections_rules import notice_for_days, payment_status
 from .portfolio import portfolio
 from .forms import CustomerForm, SearchForm, SEARCH_FIELDS
 from .models import Loan, DemoCreditReport, CaseScan
@@ -77,11 +77,7 @@ def notice_preview(request, pk):
     loan = get_object_or_404(assigned_loans(request.user).select_related("statement"), pk=pk)
     today = timezone.localdate()
     days, stage = payment_status(loan, today)
-    title = None
-    for threshold, label in [(21, "기한이익상실 통지서"), (15, "내용증명"), (7, "독촉장")]:
-        if days is not None and days >= threshold:
-            title = label
-            break
+    title = notice_for_days(days)
 
     overdue_amount = 0
     if title:
