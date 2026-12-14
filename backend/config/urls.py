@@ -3,9 +3,14 @@ from django.contrib.auth import views as auth_views
 from django.urls import path
 
 from customers import adjustments, portfolio, views
+from customers import desk_tools
 from customers.collection_log import collection_log
 
 urlpatterns = [
+    path("work/loans/<int:pk>/calls/", desk_tools.add_call, name="add_call"),
+    path("work/loans/<int:pk>/receipts/", desk_tools.receipts, name="receipts"),
+    path("work/loans/<int:pk>/assets/", desk_tools.collateral, name="collateral"),
+    path("work/loans/<int:pk>/assets/<int:asset_id>/registration/", desk_tools.registration, name="registration"),
     path("work/loans/<int:pk>/collections/", collection_log, name="collection_log"),
     path("", auth_views.LoginView.as_view(), name="login"),
     path("work/", views.workspace, name="workspace"),

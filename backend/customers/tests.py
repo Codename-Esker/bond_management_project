@@ -14,7 +14,7 @@ from .collections_rules import (
     is_business_day, notice_for_days, overdue_charges, overdue_status, payment_status,
 )
 from .daily_recovery import daily_recovery
-from .models import CaseScan, Customer, Loan
+from .models import AccountStatement, CaseScan, Customer, Loan
 
 
 class OverdueChargesTests(SimpleTestCase):
@@ -34,6 +34,100 @@ class OverdueChargesTests(SimpleTestCase):
 
 
 class WorkEndpointTests(TestCase):
+    def test_call_snapshot_is_server_generated(self):
+        self.client.force_login(self.worker)
+        url = reverse("add_call", args=[self.loan.pk])
+        with patch("customers.desk_tools.phone_line", return_value="02-000-0000"):
+            self.client.post(url, {"body": "확인", "caller": "fake", "agent": "admin",
+                                   "receiver": self.customer.phone})
+        call = self.loan.calls.get()
+        self.assertEqual((call.caller, call.receiver, call.agent), ("02-000-0000", self.customer.phone, "worker"))
+        self.client.post(url, {"body": "새 상담", "receiver": "000"})
+        self.assertEqual(self.loan.calls.count(), 1)
+        self.assertContains(self.client.get(reverse("loan_detail", args=[self.loan.pk])), "02-000-0000")
+        self.client.force_login(self.other)
+        self.assertEqual(self.client.post(url, {"body": "차단"}).status_code, 404)
+
+    def test_worker_receipts(self):
+        self.client.force_login(self.worker)
+        url = reverse("receipts", args=[self.loan.pk])
+        today = timezone.localdate()
+        self.assertContains(self.client.get(url), "오늘 확인된 입금이 없습니다")
+        for index, owner in enumerate([self.worker, self.other, None]):
+            loan = Loan.objects.get(pk=self.loan.pk)
+            if index:
+                loan.pk = None
+                loan.primary_owner = owner
+                loan.secondary_owner = self.worker if index == 2 else None
+                loan.save()
+            AccountStatement.objects.create(
+                loan=loan, account=str(index), checked_at=timezone.now(), charges=[],
+                deposits=[{"posted": today.isoformat(), "amount": value} for value in (10, 5)] +
+                         [{"posted": (today - timedelta(days=1)).isoformat(), "amount": 90}],
+            )
+        context = self.client.get(url).context
+        self.assertEqual(len(context["rows"]), 2)
+        self.assertEqual((context["principal"], context["total"], context["count"], context["ratio"]), (200, 30, 4, 15))
+
+    def make_asset(self, name):
+        self.client.force_login(self.worker)
+        self.loan.name = name
+        self.loan.save()
+        url = reverse("collateral", args=[self.loan.pk])
+        self.assertContains(self.client.get(url), "등록")
+        response = self.client.post(url, {"action": "add", "identifier": "가상", "description": "연습"})
+        self.assertRedirects(response, response.url)
+        return response.url, self.loan.assets.get()
+
+    def test_import_listings(self):
+        url, asset = self.make_asset("차량담보대출")
+        payload = {"asset": asset.pk, "source": "엔카", "action": "listings", "listings": "A 1,000만원\nB 2000만 원"}
+        self.assertContains(self.client.get(url), "붙여넣기")
+        for _ in range(2):
+            self.client.post(url, payload)
+        self.assertEqual(asset.prices.count(), 2)
+        self.assertEqual(self.client.get(url).context["stats"]["middle"], 15000000)
+
+    def test_vehicle_quotes_and_lien(self):
+        url, asset = self.make_asset("자동차담보대출")
+        today = timezone.localdate()
+        for src, amount, day in [("엔카", 10, today), ("케이카", 30, today), ("엔카", 80, today - timedelta(days=1))]:
+            self.client.post(url, {"asset": asset.pk, "action": "price", "source": src, "day": day, "amount": amount})
+        self.assertEqual(self.client.get(url).context["stats"]["middle"], 20)
+        self.client.post(url, {"asset": asset.pk, "action": "lien", "lender": "기관", "source": "등록원부", "as_of": today, "amount": 50})
+        self.assertContains(self.client.get(url), "등록원부")
+        self.client.post(url, {"asset": asset.pk, "action": "scan", "scan": SimpleUploadedFile("test.pdf", b"%PDF-1.4 test")})
+        download = reverse("registration", args=[self.loan.pk, asset.pk])
+        self.assertEqual(self.client.get(download).content, b"%PDF-1.4 test")
+        self.client.force_login(self.other)
+        self.assertEqual(self.client.get(download).status_code, 404)
+        self.assertEqual(self.client.get(url).status_code, 404)
+
+    def test_property_comparison(self):
+        url, asset = self.make_asset("주택담보대출")
+        for src, amount in [("KB시세", 100), ("실거래가", 115)]:
+            self.client.post(url, {"asset": asset.pk, "action": "price", "source": src,
+                                   "day": timezone.localdate(), "amount": amount})
+        self.assertEqual(self.client.get(url).context["stats"]["gap"], 15)
+        self.assertEqual(self.client.get(reverse("registration", args=[self.loan.pk, asset.pk])).status_code, 404)
+
+    def test_apartment_api_filters_cancellations(self):
+        url, asset = self.make_asset("주택담보대출")
+        item = """<item><umdNm>가동</umdNm><aptNm>모의</aptNm><excluUseAr>84.8</excluUseAr>
+        <dealAmount>50,000</dealAmount><dealYear>2025</dealYear><dealMonth>1</dealMonth><dealDay>3</dealDay></item>"""
+        xml = "<response><resultCode>000</resultCode><totalCount>2</totalCount>" + item + item.replace(
+            "<item>", "<item><cdealType>O</cdealType>") + "</response>"
+        with patch.dict("os.environ", {"MOLIT_API_KEY": "test"}), patch("customers.apartment.urlopen") as fetch:
+            fetch.return_value.__enter__.return_value.read.return_value = xml.encode()
+            response = self.client.post(url, {"asset": asset.pk, "action": "lookup", "district": "11110",
+                                              "month": "2025-01", "dong": "가동", "apartment": "모의", "area": "85"})
+        self.assertEqual(response.context["market"]["middle"], 500000000)
+        self.assertEqual(len(response.context["market"]["trades"]), 1)
+
+    def test_credit_loan_has_no_collateral(self):
+        self.client.force_login(self.worker)
+        self.assertEqual(self.client.get(reverse("collateral", args=[self.loan.pk])).status_code, 404)
+
     def test_promise_is_not_a_payment(self):
         self.client.force_login(self.worker)
         url = reverse("collection_log", args=[self.loan.pk])

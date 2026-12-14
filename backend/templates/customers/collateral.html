@@ -1,0 +1,67 @@
+{% extends "customers/work_base.html" %}
+{% load static %}
+{% block title %}담보 정보{% endblock %}
+{% block work %}
+<link rel="stylesheet" href="{% static 'css/desk-tools.css' %}">
+<div class="tools">
+<a href="{% url 'loan_detail' loan.pk %}">← 채권 상세</a>
+<h1>{% if vehicle %}차량정보{% else %}부동산정보{% endif %}</h1>
+<p>{{ loan.customer.name }} · {{ loan.customer.member_number }} · {{ loan.name }}</p>
+{% for message in messages %}<p role="status">{{ message }}</p>{% endfor %}
+<p>담당자가 확인해 등록한 자료입니다. 외부 조회처는 새 창에서 열리며 소유권·가격 정보는 자동으로 수집되지 않습니다.</p>
+<nav>{% for item in assets %}<a href="?asset={{ item.pk }}" {% if item.pk == asset.pk %}aria-current="page"{% endif %}>{{ item.identifier }}</a>{% endfor %}</nav>
+<details {% if not asset or forms.add.errors %}open{% endif %}><summary>+ {% if vehicle %}차량{% else %}채무자 명의 부동산{% endif %} 등록</summary>
+<form method="post">{% csrf_token %}{{ forms.add.as_p }}<button name="action" value="add">등록</button></form></details>
+{% if asset %}
+<section><h2>{{ asset.identifier }}</h2><p>{{ asset.description }}</p>
+{% if vehicle %}
+{% if asset.extension %}<a href="{% url 'registration' loan.pk asset.pk %}">차량등록증 내려받기</a>{% endif %}
+<details {% if forms.scan.errors %}open{% endif %}><summary>차량등록증 {% if asset.extension %}교체 (기존 파일 덮어쓰기){% else %}첨부{% endif %}</summary>
+<form method="post" enctype="multipart/form-data">{% csrf_token %}<input type="hidden" name="asset" value="{{ asset.pk }}">{{ forms.scan.as_p }}<button name="action" value="scan">등록증 저장</button></form></details>
+{% endif %}
+<nav><a href="#market">{% if vehicle %}차량시세{% else %}부동산 시세{% endif %}</a>
+{% if vehicle %}<a href="#liens">차량 담보채권 조회</a>{% endif %}</nav></section>
+<section id="market">
+<h2>시세 비교 · {{ today|date:"Y.m.d" }}</h2>
+{% if vehicle %}
+<p><a href="https://www.encar.com/" target="_blank" rel="noopener noreferrer">엔카 ↗</a> · <a href="https://www.kcar.com/" target="_blank" rel="noopener noreferrer">케이카 ↗</a></p>
+<p>동일 차종·유사 연식과 주행거리의 오늘 매물 호가만 비교합니다. 매매 체결 가격과 다를 수 있습니다.</p>
+{% if stats.samples %}
+<div class="facts"><div>오늘 매물<b>{{ stats.samples }}건 · {{ stats.sources }}개 분류</b></div><div>최저가<b>{{ stats.low|floatformat:"0g" }}원</b></div><div>호가 중앙값<b>{{ stats.middle|floatformat:"0g" }}원</b></div><div>최고가<b>{{ stats.high|floatformat:"0g" }}원</b></div></div>
+{% for source,value in stats.by_source %}<p>{{ source }} 중앙값 · {{ value|floatformat:"0g" }}원</p>{% endfor %}
+{% if stats.sources < 2 %}<p>다른 사이트의 매물도 등록하면 비교에 도움이 됩니다.</p>{% endif %}
+{% else %}<p>오늘 기준 매물이 없습니다.</p>{% endif %}
+<details {% if forms.listings.errors %}open{% endif %}><summary>오늘 매물 여러 건 붙여넣기</summary>
+<p>매물명과 가격만 복사하세요. 예시 · 매물 A 2,350만원</p>
+<form method="post">{% csrf_token %}<input type="hidden" name="asset" value="{{ asset.pk }}">{{ forms.listings.as_p }}<button name="action" value="listings">가격 추출 및 저장</button></form></details>
+{% else %}
+<p><a href="https://kbland.kr/" target="_blank" rel="noopener noreferrer">KB부동산 ↗</a> · <a href="https://rt.molit.go.kr/" target="_blank" rel="noopener noreferrer">국토교통부 실거래가 ↗</a></p>
+<details {% if forms.lookup.is_bound %}open{% endif %}><summary>국토교통부 아파트 매매 조회</summary>
+<p>지역코드와 계약월 기준으로 조회합니다. 단지명과 법정동은 정확하게 입력하세요. 조회값은 저장하지 않습니다.</p>
+<form method="post">{% csrf_token %}<input type="hidden" name="asset" value="{{ asset.pk }}">{{ forms.lookup.as_p }}<button name="action" value="lookup">실거래가 조회</button></form>
+{% if market %}
+<p>해당 월 거래 {{ market.trades|length }}건{% if market.middle %} · 중앙값 {{ market.middle|floatformat:"0g" }}원{% if market.gap != None %} · 등록한 KB시세 대비 {{ market.gap|floatformat:"0g" }}원{% endif %}{% endif %}</p>
+{% for day,area,floor,amount in market.trades %}<article>{{ day|date:"Y.m.d" }} · {{ area }}㎡ · {{ floor }}층 · {{ amount|floatformat:"0g" }}원</article>{% endfor %}
+{% endif %}</details>
+<p>같은 단지·면적의 매매만 입력하세요. 차이는 최근 90일 매매 중앙값에서 등록된 최신 KB시세를 뺀 값입니다.</p>
+<div class="facts">
+<div>KB시세 {{ stats.kb.day|date:"Y.m.d" }}<b>{% if stats.kb %}{{ stats.kb.amount|floatformat:"0g" }}원{% else %}미등록{% endif %}</b></div>
+<div>실거래 {{ stats.samples }}건 · 중앙값<b>{% if stats.samples %}{{ stats.middle|floatformat:"0g" }}원{% else %}자료 없음{% endif %}</b></div>
+<div>KB 대비 차이<b>{% if stats.kb and stats.samples %}{{ stats.gap|floatformat:"0g" }}원 ({{ stats.percent|floatformat:2 }}%){% else %}비교 대기{% endif %}</b></div>
+</div>
+{% endif %}
+<details {% if forms.price.errors or not stats.samples %}open{% endif %}><summary>비교 자료 등록</summary>
+<form method="post">{% csrf_token %}<input type="hidden" name="asset" value="{{ asset.pk }}">{{ forms.price.as_p }}<button name="action" value="price">가격 저장</button></form></details>
+{% for price in asset.prices.all %}<article>{{ price.day|date:"Y.m.d" }} · {{ price.source }} · <strong>{{ price.amount|floatformat:"0g" }}원</strong>　{{ price.reference }}</article>{% endfor %}
+</section>
+{% if vehicle %}
+<section id="liens"><h2>차량 담보채권 조회</h2>
+<p><a href="https://www.car365.go.kr/" target="_blank" rel="noopener noreferrer">자동차365 열기 ↗</a> · <a href="{% url 'credit_report' loan.pk %}" target="_blank" rel="noopener noreferrer">고객 모의 신용정보 ↗</a></p>
+<p>차량별로 등록한 담보 내역입니다. 모의 신용정보는 차량 저당권을 증명하지 않습니다.</p>
+{% for lien in asset.liens.all %}<article>{{ lien.as_of|date:"Y.m.d" }} · {{ lien.lender }} · 채권최고액 {{ lien.amount|floatformat:"0g" }}원 · {{ lien.source }}</article>
+{% empty %}<p>등록 자료 없음 · 담보 설정 여부 미확인</p>{% endfor %}
+<details {% if forms.lien.errors %}open{% endif %}><summary>담보 확인 자료 등록</summary>
+<form method="post">{% csrf_token %}<input type="hidden" name="asset" value="{{ asset.pk }}">{{ forms.lien.as_p }}<button name="action" value="lien">담보 내역 저장</button></form></details>
+</section>{% endif %}
+{% endif %}</div>
+{% endblock %}

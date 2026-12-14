@@ -1,0 +1,23 @@
+<section class="call-box" id="calls">
+  <h2>상담내역 <small>총 {{ calls.paginator.count }}건</small></h2>
+  <form method="post" action="{% url 'add_call' loan.pk %}">
+    {% csrf_token %}
+    <input type="hidden" name="receiver" value="{{ loan.customer.phone }}">
+    <div class="facts">
+      <div>상담일시<b data-clock>{% now "Y.m.d H:i:s" %}</b></div>
+      <div>발신번호<b>{{ caller|default:"업무번호 미설정" }}</b></div>
+      <div>수신번호<b>{{ loan.customer.phone }}</b></div>
+      <div>상담자<b>{% firstof user.get_full_name user.username %}</b></div>
+    </div>
+    <label for="body">통화내용</label>
+    <textarea id="body" name="body" rows="3" maxlength="2000" required placeholder="통화내용을 입력하세요. 등록 시각과 표시된 번호가 저장됩니다."></textarea>
+    <button>상담등록</button>
+  </form>
+  {% for call in calls %}
+    <article><strong>{{ call.created_at|date:"Y.m.d H:i:s" }} · {{ call.agent }}</strong>
+    <small>{{ call.caller|default:"업무번호 미설정" }} → {{ call.receiver }}</small>
+    <div style="white-space:pre-wrap">{{ call.body }}</div></article>
+  {% endfor %}
+  {% if calls.has_previous %}<a href="?calls={{ calls.previous_page_number }}#calls">최근 상담</a>{% endif %}
+  {% if calls.has_next %}<a href="?calls={{ calls.next_page_number }}#calls">이전 상담</a>{% endif %}
+</section>
