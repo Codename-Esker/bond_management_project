@@ -74,8 +74,9 @@
     </dl></section>
   </div>
   {% include "customers/loan_dialogs.html" %}
-  <div class="actions">
+  <div class="actions" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,8em),1fr))">
     <button type="button" data-open="credit-dialog">신용정보조회</button><a class="notice-link" href="{% url 'notice_preview' loan.pk %}" target="_blank" rel="noopener">문서발송</a><a class="notice-link" href="{% url 'adjustment' loan.pk 'rehab' %}">채무재조정</a>
+    <a class="notice-link" href="{% url 'collection_log' loan.pk %}">회수관리</a>
   </div>
     {% else %}<p>현재 배정된 채권이 없습니다.</p>{% endif %}
   </section>

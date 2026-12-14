@@ -134,3 +134,21 @@ class CaseScan(models.Model):
     is_capture = models.BooleanField(default=False)
     case_reference = models.CharField(max_length=100, blank=True)
     receipt_date = models.DateField(null=True, blank=True)
+
+
+class CollectionEntry(models.Model):
+    CHANNELS = [(v, v) for v in ("전화", "방문", "문자", "우편", "메신저", "기타 추심")]
+    RESULTS = [(v, v) for v in ("상담 완료", "부재", "발송 기록", "납입 약속", "재연락 요청", "기타")]
+
+    loan = models.ForeignKey(Loan, on_delete=models.CASCADE, related_name="collection_entries")
+    author = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    created_at = models.DateTimeField(auto_now_add=True)
+    channel = models.CharField("활동 유형", max_length=12, choices=CHANNELS)
+    result = models.CharField("처리 결과", max_length=12, choices=RESULTS)
+    note = models.TextField("활동 내용", max_length=1500)
+    promise_date = models.DateField("납입 약속일", null=True, blank=True)
+    promise_amount = models.PositiveBigIntegerField("약속 금액(원)", null=True, blank=True)
+    follow_up = models.DateField("다음 연락일", null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at", "-pk"]

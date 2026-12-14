@@ -34,6 +34,50 @@ class OverdueChargesTests(SimpleTestCase):
 
 
 class WorkEndpointTests(TestCase):
+    def test_promise_is_not_a_payment(self):
+        self.client.force_login(self.worker)
+        url = reverse("collection_log", args=[self.loan.pk])
+        self.assertContains(self.client.get(reverse("loan_detail", args=[self.loan.pk])), url)
+        response = self.client.post(url, {
+            "channel": "전화", "result": "납입 약속", "note": "분할 납입 예정",
+            "promise_date": timezone.localdate(), "promise_amount": 50,
+            "author": self.other.pk, "loan": 999,
+        })
+        self.assertRedirects(response, url)
+        self.loan.refresh_from_db()
+        self.assertEqual(self.loan.balance, 100)
+        self.assertFalse(hasattr(self.loan, "statement"))
+        self.assertEqual(self.loan.collection_entries.get().author, self.worker)
+        self.assertContains(self.client.get(url, {"channel": "전화"}), "분할 납입 예정")
+        self.assertNotContains(self.client.get(url, {"channel": "우편"}), "분할 납입 예정")
+
+    def test_collection_log_access(self):
+        url = reverse("collection_log", args=[self.loan.pk])
+        self.assertEqual(self.client.get(url).status_code, 302)
+        self.client.force_login(self.other)
+        self.assertEqual(self.client.get(url).status_code, 404)
+        payload = {"channel": "방문", "result": "부재", "note": "방문 확인"}
+        self.assertEqual(self.client.post(url, payload).status_code, 404)
+        self.loan.secondary_owner = self.other
+        self.loan.save()
+        self.assertRedirects(self.client.post(url, payload), url)
+        self.client.force_login(self.manager)
+        self.assertContains(self.client.get(url), "방문 확인")
+
+    def test_invalid_collection_entries(self):
+        self.client.force_login(self.worker)
+        url = reverse("collection_log", args=[self.loan.pk])
+        for fields in [
+            {"result": "납입 약속"},
+            {"result": "납입 약속", "promise_amount": 0, "promise_date": timezone.localdate()},
+            {"result": "재연락 요청"},
+            {"result": "부재", "follow_up": timezone.localdate() - timedelta(days=1)},
+            {"result": "상담 완료", "promise_amount": 50},
+        ]:
+            response = self.client.post(url, {"channel": "전화", "note": "확인", **fields})
+            self.assertTrue(response.context["form"].errors)
+        self.assertFalse(self.loan.collection_entries.exists())
+
     @classmethod
     def setUpTestData(cls):
         users = get_user_model().objects

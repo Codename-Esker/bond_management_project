@@ -3,8 +3,10 @@ from django.contrib.auth import views as auth_views
 from django.urls import path
 
 from customers import adjustments, portfolio, views
+from customers.collection_log import collection_log
 
 urlpatterns = [
+    path("work/loans/<int:pk>/collections/", collection_log, name="collection_log"),
     path("", auth_views.LoginView.as_view(), name="login"),
     path("work/", views.workspace, name="workspace"),
     path("work/loans/<int:pk>/", views.loan_detail, name="loan_detail"),
