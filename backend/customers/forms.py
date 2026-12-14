@@ -3,7 +3,7 @@ import re
 
 from django import forms
 
-from .models import Customer
+from .models import Adjustment, Customer
 
 
 class CustomerForm(forms.ModelForm):
@@ -57,3 +57,34 @@ class SearchForm(forms.Form):
         elif field == "birth" and not re.fullmatch(r"[0-9]{6}", value):
             raise forms.ValidationError("앞 6자리를 입력하세요.")
         return value
+
+
+class Consultation(forms.ModelForm):
+    class Meta:
+        model = Adjustment
+        fields = ["reference"]
+
+
+class CaptureForm(forms.Form):
+    image = forms.ImageField(label="조회 결과 이미지", widget=forms.FileInput(attrs={"accept": "image/png,image/jpeg,image/webp"}))
+    receipt_date = forms.DateField(label="접수일 (선택)", required=False, widget=forms.DateInput(attrs={"type": "date"}))
+
+    def clean_image(self):
+        file = self.cleaned_data["image"]
+        if file.size > 10 * 1024 * 1024 or file.image.format not in ("PNG", "JPEG", "WEBP"):
+            raise forms.ValidationError("10MB 이하의 PNG, JPG, WEBP 이미지를 선택하세요.")
+        return file
+
+
+class ScanForm(forms.Form):
+    scan = forms.FileField(label="스캔 파일", widget=forms.ClearableFileInput(attrs={"accept": ".pdf,.png,.jpg,.jpeg"}))
+
+    def clean_scan(self):
+        file = self.cleaned_data["scan"]
+        if file.size > 10 * 1024 * 1024:
+            raise forms.ValidationError("10MB 이하 파일을 선택하세요.")
+        head = file.read(8)
+        file.seek(0)
+        if not head.startswith((b"%PDF-", b"\xff\xd8\xff", b"\x89PNG\r\n\x1a\n")):
+            raise forms.ValidationError("PDF, JPG 또는 PNG 파일을 선택하세요.")
+        return file

@@ -1,55 +1,79 @@
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.db.models import Q, Value
+from django.db.models import Value
 from django.db.models.functions import Replace
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.cache import never_cache
+from django.views.decorators.http import require_GET, require_POST
 
-from .collections_rules import payment_status
+from .access import assigned_loans
+from .collections_rules import overdue_charges, payment_status
 from .portfolio import portfolio
 from .forms import CustomerForm, SearchForm, SEARCH_FIELDS
-from .models import Loan, DemoCreditReport, CaseScan
-
-
-def assigned_loans(user):
-    loans = Loan.objects.select_related("customer").order_by("customer__member_number", "pk")
-    if user.is_superuser:
-        return loans
-    return loans.filter(Q(primary_owner=user) | Q(secondary_owner=user))
+from .models import DemoCreditReport, CaseScan
+from .serializers import CustomerSerializer, LoanSearchSerializer
 
 
 @login_required
 @never_cache
+@require_GET
 def workspace(request):
     return portfolio(request, assigned_loans(request.user))
 
 
-@login_required
-def loan_detail(request, pk):
+def desk_loans(request, pk):
     loans = assigned_loans(request.user)
     loan = get_object_or_404(loans.select_related("primary_owner", "secondary_owner", "statement"), pk=pk)
     selection = request.session.get("desk_loan_ids", [])
     if pk in selection:
         loans = loans.filter(pk__in=selection)
-    action = request.POST.get("action") if request.method == "POST" else None
-    form = CustomerForm(request.POST if action == "edit" else None, instance=loan.customer)
-    search = SearchForm(request.POST if action == "search" else None)
+    return loan, loans
+
+
+@login_required
+@never_cache
+@require_GET
+def loan_detail(request, pk):
+    return render_loan_detail(request, *desk_loans(request, pk))
+
+
+@login_required
+@never_cache
+@require_POST
+def edit_customer(request, pk):
+    loan, loans = desk_loans(request, pk)
+    serializer = CustomerSerializer(data=request.POST, context={"form_options": {"instance": loan.customer}})
+    if not serializer.is_valid():
+        return render_loan_detail(request, loan, loans, action="edit", form=serializer.form)
+    customer = serializer.form.save(commit=False)
+    customer.save(update_fields=serializer.validated_data.keys())
+    messages.success(request, "고객정보를 저장했습니다.")
+    return redirect("loan_detail", pk=pk)
+
+
+@login_required
+@never_cache
+@require_POST
+def search_loan_detail(request, pk):
+    loan, loans = desk_loans(request, pk)
+    serializer = LoanSearchSerializer(data=request.POST)
     results = None
-    if form.is_bound and form.is_valid():
-        customer = form.save(commit=False)
-        customer.save(update_fields=form.Meta.fields)
-        messages.success(request, "고객정보를 저장했습니다.")
-        return redirect("loan_detail", pk=pk)
-    if search.is_bound and search.is_valid():
-        field = search.cleaned_data["field"]
+    if serializer.is_valid():
+        field = serializer.validated_data["field"]
         candidates = loans
         if field == "phone":
             candidates = candidates.annotate(digits=Replace("customer__phone", Value("-"), Value("")))
-        results = candidates.filter(**{SEARCH_FIELDS[field][1]: search.cleaned_data["query"]})
+        results = candidates.filter(**{SEARCH_FIELDS[field][1]: serializer.validated_data["query"]})
+    return render_loan_detail(request, loan, loans, action="search", search=serializer.form, results=results)
+
+
+def render_loan_detail(request, loan, loans, *, action=None, form=None, search=None, results=None):
+    form = form or CustomerForm(instance=loan.customer)
+    search = search or SearchForm()
     today = timezone.localdate()
     days, stage = payment_status(loan, today)
-    latest_plan = CaseScan.objects.filter(case__loan=loan, case__kind="rehab").exclude(plan={}).defer("original").order_by("-pk").first()
+    latest_plan = CaseScan.objects.rehab_plans(loan.pk).defer("original").first()
     return render(request, "customers/workspace.html", {
         "latest_plan": latest_plan,
         "action": action, "search": search, "results": results, "loans": loans, "loan": loan, "form": form, "days": days, "stage": stage,
@@ -85,8 +109,7 @@ def notice_preview(request, pk):
 
     overdue_amount = 0
     if title:
-        # 약정일이 지난 회차만 집계하고, 오래된 회차부터 확정 입금을 충당합니다.
-        charges = sum(row["amount"] for row in loan.statement.charges if row["due"] < today.isoformat())
+        charges = overdue_charges(loan.statement.charges, today)
         paid = sum(row["amount"] for row in loan.statement.deposits)
         overdue_amount = max(0, charges - paid)
     return render(request, "customers/notice_preview.html", {

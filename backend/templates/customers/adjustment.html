@@ -9,7 +9,7 @@
 <nav>{% for key,label in types %}<a href="{% url 'adjustment' loan.pk key %}" {% if kind == key %}aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}</nav>
 {% for message in messages %}<p role="status">{{ message }}</p>{% endfor %}
 <section><h2>{{ title }} 사건번호</h2>
-<form method="post">{% csrf_token %}<input type="hidden" name="action" value="note">{{ consultation.as_p }}<button>번호 저장</button></form>
+<form method="post" action="{% url 'case_reference' loan.pk kind %}">{% csrf_token %}{{ consultation.as_p }}<button>번호 저장</button></form>
 <p>
 {% if kind == 'recovery' %}
   <a href="https://cyber.ccrs.or.kr/" target="_blank" rel="noopener noreferrer">사이버상담부 열기 ↗</a> ·
@@ -19,7 +19,7 @@
 {% endif %}
 </p></section>
 <section><h2>스캔 서류 보관</h2>
-<form method="post" enctype="multipart/form-data">{% csrf_token %}<input type="hidden" name="action" value="scan">{{ scan.as_p }}<button>서류 보관{% if kind == 'rehab' %} 및 변제정보 인식{% endif %}</button></form>
+<form method="post" enctype="multipart/form-data" action="{% url 'case_upload' loan.pk kind %}">{% csrf_token %}{{ scan.as_p }}<button>서류 보관{% if kind == 'rehab' %} 및 변제정보 인식{% endif %}</button></form>
 {% for doc in files %}
 <article class="archive-entry">
   <p><strong>{{ doc.filename }}</strong> · {{ doc.uploaded|date:"Y.m.d H:i" }} · {{ doc.status }}</p>
@@ -28,8 +28,8 @@
   {% if doc.plan %}<p>{% include "customers/plan_values.html" with plan=doc.plan %}</p>{% endif %}
 </article>{% empty %}<p>보관된 서류가 없습니다.</p>{% endfor %}</section>
 <section><h2>사건진행사항</h2>
-<form id="capture-form" method="post" enctype="multipart/form-data">
-  {% csrf_token %}<input type="hidden" name="action" value="capture">
+<form id="capture-form" method="post" enctype="multipart/form-data" action="{% url 'case_capture' loan.pk kind %}">
+  {% csrf_token %}
   <div tabindex="0" id="paste-area">공식 사이트에서 조회한 결과를 캡처한 뒤 여기를 클릭하고 Ctrl + V를 누르세요.</div>
   {{ capture.as_p }}
   <img id="capture-preview" alt="저장할 조회 결과" hidden>

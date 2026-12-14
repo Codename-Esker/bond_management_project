@@ -1,6 +1,4 @@
-from datetime import date
-
-from .collections_rules import overdue_status
+from .collections_rules import overdue_charges
 from .models import AccountStatement
 
 
@@ -16,9 +14,7 @@ def daily_recovery(today, employees):
         if not received:
             continue
         loan = statement.loan
-        # 현재 연체가 시작된 회차까지만 오래된 순서로 합산합니다.
-        overdue = sum(c["amount"] for c in statement.charges
-                      if overdue_status(date.fromisoformat(c["due"]), today, 1)[0] > 0)
+        overdue = overdue_charges(statement.charges, today)
         before = sum(row["amount"] for row in deposits if row["posted"] < day)
         amount = sum(row["amount"] for row in received)
         if before < overdue <= before + amount:

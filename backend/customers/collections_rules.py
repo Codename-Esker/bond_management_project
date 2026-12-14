@@ -14,6 +14,21 @@ def is_business_day(day):
     return day.weekday() < 5 and day not in closed_dates(day.year)
 
 
+def first_overdue_day(due):
+    first_day = due + timedelta(days=1)
+    if not is_business_day(due):
+        while not is_business_day(first_day):
+            first_day += timedelta(days=1)
+    return first_day
+
+
+def overdue_charges(charges, today):
+    return sum(
+        row["amount"] for row in charges
+        if first_overdue_day(date.fromisoformat(row["due"])) <= today
+    )
+
+
 def overdue_status(unpaid_due, today, balance):
     if balance == 0:
         return 0, "상환 완료"
@@ -22,10 +37,7 @@ def overdue_status(unpaid_due, today, balance):
     if today <= unpaid_due:
         return 0, "납입 예정"
 
-    first_day = unpaid_due + timedelta(days=1)
-    if not is_business_day(unpaid_due):
-        while first_day <= today and not is_business_day(first_day):
-            first_day += timedelta(days=1)
+    first_day = first_overdue_day(unpaid_due)
     if today < first_day:
         return 0, "연체 시작 전"
 
