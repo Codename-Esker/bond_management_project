@@ -16,7 +16,7 @@ TITLES = {name.replace(" ", ""): name for name in TYPES}
 TITLES.update({"개인회생절차개시결정": "개인회생 개시결정문", "변제계획인가결정": "개인회생 인가결정문",
                "개인회생채권자목록": "채권자 목록", "파산선고결정": "파산선고 결정문",
                "지급명령결정문": "지급명령", "가압류결정": "가압류 결정문"})
-MONEY = {"월 변제금", "총 변제예정액", "당사 배정액", "청구금액", "원금", "이자"}
+MONEY = {"총 배정액", "월 변제금", "총 변제예정액", "당사 배정액", "청구금액", "원금", "이자"}
 DATES = {"개시결정일", "인가일", "선고일", "결정일"}
 CASE = r"[0-9]{4}[가-힣]{1,5}[0-9]{1,10}"
 LABELS = {key for keys in TYPES.values() for key in keys}
@@ -54,6 +54,10 @@ def analyze_document(text):
     if len(titles) != 1:
         return {"status": "AMBIGUOUS", "message": "제목이 여러 개입니다. 한 문서씩 분리해 주세요."}
     kind = titles[0]
+    if kind in (PLAN, "채권자 목록"):
+        names = ["".join(line.split()) for line in lines if "채권자명" in "".join(line.split())]
+        if (kind == PLAN and names) or len(names) > 1 or any("채권번호" in line for line in names):
+            return {"status": "AMBIGUOUS", "message": "당사 채권 찾기를 켜고 회사명을 입력하세요."}
     values, evidence = {}, {}
     for label in TYPES[kind]:
         pattern = r"\s*".join(label.replace(" ", "")) + r"(?:\s*[:：]\s*|\s+)(.+)"

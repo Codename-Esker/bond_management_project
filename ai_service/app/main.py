@@ -7,7 +7,8 @@ from pydantic import BaseModel, ConfigDict, Field
 from PIL import Image
 from starlette.concurrency import run_in_threadpool
 
-from .document.compare import compare_document
+from .document.allocation import select_creditor
+from .document.compare import compare_document, compare_fields
 from .document.extract import MAX_BYTES, extract
 from .model_loader import ModelError, model_loaded
 from .document.service import analyze_document
@@ -75,3 +76,25 @@ async def upload(request: Request, force_ocr: bool = False):
         raise HTTPException(422, str(exc)) from exc
     except (subprocess.CalledProcessError, OSError, Image.DecompressionBombError, SyntaxError) as exc:
         raise HTTPException(422, "파일 손상, PDF 암호 설정 또는 이미지 크기를 확인하세요.") from exc
+
+
+class Allocation(Document):
+    company: str = Field(min_length=1, max_length=120)
+    number: str = Field(default="", max_length=40)
+    ai: bool = False
+
+
+@app.post("/document/allocation")
+def allocation(data: Allocation):
+    try:
+        rules = select_creditor(data.text, data.company, data.number)
+    except ValueError as exc:
+        return {"status": "REVIEW_REQUIRED", "message": str(exc)}
+    if not data.ai:
+        return rules
+    if len(rules["source"]) > 4000:
+        raise HTTPException(422, "선택한 채권 원문은 4,000자 이내로 입력하세요.")
+    try:
+        return compare_fields(rules, rules["source"])
+    except ModelError as exc:
+        raise HTTPException(503, detail=str(exc)) from exc
