@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>채권관리 업무 지원</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f8f4ee;color:#34261d;font:16px/1.6 system-ui,sans-serif;word-break:keep-all}
+header{background:#432b20;color:white;padding:17px 6%;font-size:20px;font-weight:bold}
+main{max-width:1100px;margin:42px auto;padding:0 24px}nav{display:flex;gap:8px;margin:25px 0}
+button,textarea{font:inherit;border:1px solid #d8cabe;border-radius:7px;padding:10px 17px;background:white;color:inherit}
+button{cursor:pointer;font-weight:600}button.active,form button{background:#543323;color:white;border-color:#543323}
+section{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+form,article{background:white;padding:26px;border:1px solid #e2d7cc;border-radius:12px}
+h1,h2{margin:0 0 10px}h2,label{font-size:20px;font-weight:bold}
+textarea{display:block;resize:vertical;width:100%;margin:16px 0;line-height:1.9;background:#fffcf7}
+p,small{color:#725f50}article div{padding:11px 0;border-bottom:1px solid #eee3da}b{float:right;color:#894323}
+@media(max-width:760px){section{grid-template-columns:1fr}main{margin:20px auto;padding:0 12px}}
+</style>
+<header>채권 관리 시스템　 /　 업무 지원</header>
+<main>
+<h1>업무 지원 실습</h1>
+<p>가상 자료만 입력하세요. 규칙 기반 실습이며 입력값은 DB에 저장되지 않습니다.</p>
+<nav><button id="doc">변제계획서 분석</button><button id="guide">업무 매뉴얼 검색</button></nav>
+<section>
+<form><label for="input" id="label"></label>
+<textarea id="input" required></textarea>
+<button id="submit">분석하기</button></form>
+<article aria-live="polite"><h2 id="heading"></h2><div id="result"></div></article>
+</section>
+</main>
+<script>
+const el=id=>document.getElementById(id);
+const samples=[`변제계획서
+사건번호 2026개회00001
+월 변제금 300,000원
+변제횟수 36회
+총 변제예정액 10,800,000원`,'입금 약속을 받았는데 연체일수가 왜 그대로인가요?'];
+let manual=false, version=0;
+function selectMode(mode){
+  samples[+manual]=el('input').value || samples[+manual];
+  manual=mode;
+  version++;
+  el('doc').classList.toggle('active',!manual);
+  el('guide').classList.toggle('active',manual);
+  el('input').value=samples[+mode];
+  el('input').rows=mode?4:7;
+  el('input').maxLength=mode?300:30000;
+  el('label').textContent=mode?'업무 질문':'문서 원문 · 텍스트';
+  el('submit').textContent=mode?'검색하기':'분석하기';
+  el('heading').textContent=mode?'관련 교육자료':'원문 대조';
+  el('result').textContent=mode?'입금 확인, 변제계획서 검토, 담당자 변경을 검색해 보세요.':'예시 원문을 분석하고 금액과 횟수를 비교해 보세요.';
+}
+el('doc').onclick=()=>selectMode(false);
+el('guide').onclick=()=>selectMode(true);
+el('input').oninput=()=>{version++;el('result').textContent='입력한 내용으로 다시 실행하세요.'};
+selectMode(false);
+document.querySelector('form').onsubmit=async event=>{
+  event.preventDefault();
+  const request=++version, value=el('input').value, out=el('result');
+  out.textContent='확인 중…';
+  try{
+    const response=await fetch(manual?'/manual/search':'/document/analyze',{
+      method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify(manual?{question:value}:{text:value})
+    });
+    const data=await response.json();
+    if(request!==version)return;
+    if(!response.ok){out.textContent='입력 내용과 길이를 확인하세요.';return}
+    out.replaceChildren();
+    if(manual){
+      if(!data.results.length)out.textContent='관련 교육자료를 찾지 못했습니다. 관리자에게 확인하세요.';
+      for(const item of data.results){
+        const p=document.createElement('p');
+        p.textContent=item.text;
+        out.append(item.source,p);
+      }
+      return;
+    }
+    if(data.message){out.textContent=data.message;return}
+    for(const [name,v] of Object.entries(data.fields)){
+      const row=document.createElement('div'), val=document.createElement('b');
+      val.textContent=v===null?'원문 확인 필요':typeof v==='number'?v.toLocaleString('ko-KR')+(name==='변제횟수'?'회':'원'):v;
+      row.append(name,val);
+      out.append(row);
+    }
+    out.append('월 변제금 × 횟수와 총액 비교 · '+data.amount_check);
+  }catch{if(request===version)out.textContent='서버 연결을 확인하세요.'}
+};
+</script></html>
