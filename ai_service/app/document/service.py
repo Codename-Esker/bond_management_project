@@ -1,41 +1,75 @@
-"""한 줄에 한 항목인 변제계획서 실습 텍스트만 처리한다."""
+"""제목과 항목이 독립된 줄에 있는 실습 문서를 분류하고 대조한다."""
 import re
+from datetime import date
 
-MONEY = r"([1-9][0-9]{0,11}|[1-9][0-9]{0,2}(?:,[0-9]{3}){1,3}) *원"
-FIELDS = {
-    "사건번호": r"([0-9]{4}개회[0-9]{1,10})",
-    "월 변제금": MONEY,
-    "변제횟수": r"([1-9][0-9]{0,2}) *회",
-    "총 변제예정액": MONEY,
-    "당사 배정액": MONEY,
+PLAN = "변제계획서"
+TYPES = {
+    PLAN: ("사건번호", "월 변제금", "변제횟수", "총 변제예정액", "당사 배정액"),
+    "개인회생 개시결정문": ("사건번호", "법원명", "개시결정일", "신고기간"),
+    "개인회생 인가결정문": ("사건번호", "법원명", "인가일", "결정 내용"),
+    "채권자 목록": ("사건번호", "채권자명", "채권번호", "원금", "이자"),
+    "파산선고 결정문": ("사건번호", "법원명", "선고일", "결정 내용"),
+    "지급명령": ("사건번호", "법원명", "청구금액", "원금", "이자"),
+    "가압류 결정문": ("사건번호", "법원명", "결정일", "청구금액", "대상 재산"),
 }
+TITLES = {name.replace(" ", ""): name for name in TYPES}
+TITLES.update({"개인회생절차개시결정": "개인회생 개시결정문", "변제계획인가결정": "개인회생 인가결정문",
+               "개인회생채권자목록": "채권자 목록", "파산선고결정": "파산선고 결정문",
+               "지급명령결정문": "지급명령", "가압류결정": "가압류 결정문"})
+MONEY = {"월 변제금", "총 변제예정액", "당사 배정액", "청구금액", "원금", "이자"}
+DATES = {"개시결정일", "인가일", "선고일", "결정일"}
+CASE = r"[0-9]{4}[가-힣]{1,5}[0-9]{1,10}"
+LABELS = {key for keys in TYPES.values() for key in keys}
+
+
+def read_value(key, raw):
+    if key in MONEY:
+        match = re.fullmatch(r"(0|[1-9][0-9]{0,11}|[1-9][0-9]{0,2}(?:,[0-9]{3}){1,3}) *원", raw)
+        if match:
+            amount = int(match[1].replace(",", ""))
+            return amount if amount or key == "이자" else None
+        return None
+    if key == "변제횟수":
+        match = re.fullmatch(r"([1-9][0-9]{0,2}) *회", raw)
+        return int(match[1]) if match else None
+    if key == "사건번호":
+        compact = "".join(raw.split())
+        return compact if re.fullmatch(CASE, compact) else None
+    if key in DATES:
+        match = re.fullmatch(r"([0-9]{4})[./년-] *([0-9]{1,2})[./월-] *([0-9]{1,2})[일.]?", raw)
+        if match:
+            try:
+                return date(*map(int, match.groups())).isoformat()
+            except ValueError:
+                pass
+        return None
+    return raw if 0 < len(raw) <= 120 else None
 
 
 def analyze_document(text):
     lines = [line.strip() for line in text.splitlines()]
-    if "변제계획서" not in lines:
-        return {"status": "UNSUPPORTED", "message": "변제계획서 제목을 확인하세요."}
-
+    titles = [TITLES[k] for line in lines if (k := "".join(line.split())) in TITLES]
+    if not titles:
+        return {"status": "UNSUPPORTED", "message": "지원하는 문서 제목이 한 줄로 있는지 확인하세요."}
+    if len(titles) != 1:
+        return {"status": "AMBIGUOUS", "message": "제목이 여러 개입니다. 한 문서씩 분리해 주세요."}
+    kind = titles[0]
     values, evidence = {}, {}
-    for label, pattern in FIELDS.items():
-        values[label] = None
-        rows = [line for line in lines if line.startswith(label)]
-        if len(rows) != 1:
-            continue
-        match = re.fullmatch(label + r"(?: *[:：] *| +)" + pattern, rows[0])
-        if match:
-            raw = match.group(1)
-            values[label] = raw if label == "사건번호" else int(raw.replace(",", ""))
-            evidence[label] = rows[0]
+    for label in TYPES[kind]:
+        pattern = r"\s*".join(label.replace(" ", "")) + r"(?:\s*[:：]\s*|\s+)(.+)"
+        rows = [(line, m[1]) for line in lines if (m := re.fullmatch(pattern, line))]
+        if len(rows) > 1 and (label == "사건번호" or kind == "채권자 목록"):
+            return {"status": "AMBIGUOUS", "message": "사건 또는 채권자 항목이 반복됩니다. 한 건씩 분리해 주세요."}
+        values[label] = read_value(label, rows[0][1]) if len(rows) == 1 else None
+        if values[label] is not None:
+            evidence[label] = rows[0][0]
 
-    monthly, count, total = (values[k] for k in ("월 변제금", "변제횟수", "총 변제예정액"))
-    check = "확인 필요"
-    if monthly and count and total:
-        check = "일치" if monthly * count == total else "불일치"
-    return {
-        "status": "REVIEW_REQUIRED",
-        "fields": values,
-        "evidence": evidence,
-        "missing": [key for key, value in values.items() if value is None],
-        "amount_check": check,
-    }
+    check = None
+    if kind == PLAN:
+        monthly, count, total = (values[k] for k in ("월 변제금", "변제횟수", "총 변제예정액"))
+        check = "확인 필요"
+        if monthly and count and total:
+            check = "일치" if monthly * count == total else "불일치"
+    return {"status": "REVIEW_REQUIRED", "document_type": kind, "fields": values,
+            "evidence": evidence, "missing": [k for k, v in values.items() if v is None],
+            "amount_check": check}

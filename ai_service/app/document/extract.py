@@ -8,6 +8,8 @@ from time import monotonic
 
 from PIL import Image, ImageOps
 
+from .service import LABELS
+
 MAX_BYTES = 10 * 1024 * 1024
 MAX_PAGES = 20
 
@@ -23,7 +25,7 @@ def clean_spacing(text):
     lines = []
     for line in text.splitlines():
         line = line.strip()
-        for label in ("변제계획서", "사건번호", "월 변제금", "변제횟수", "총 변제예정액", "당사 배정액"):
+        for label in ("변제계획서", *LABELS):
             pattern = r"^" + r"\s*".join(label.replace(" ", "")) + r"(?=\s|[:：]|$)"
             line = re.sub(pattern, label, line)
         if line.startswith("사건번호"):
