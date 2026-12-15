@@ -1,4 +1,4 @@
-# STEP 17 · 채권관리 업무 지원
+# STEP 17–18 · 채권관리 업무 지원
 
 Django와 분리해 실행하는 로컬 FastAPI 실습 서버입니다. 현재 규칙 기반으로 동작하며 모델을 내려받거나 DB에 기록하지 않습니다. 인증이 없는 로컬 실습용이므로 가상 자료만 사용하고 외부에 공개하지 마세요.
 
@@ -8,8 +8,11 @@ Django와 분리해 실행하는 로컬 FastAPI 실습 서버입니다. 현재 �
 
 ```bash
 cd ai_service
-python3 -m venv .venv
-source .venv/bin/activate
+# 최초 설치 시 uv가 필요합니다. 기존 .venv312는 그대로 사용합니다.
+if [ ! -d .venv312 ]; then
+    uv venv --python 3.12 --seed .venv312
+fi
+source .venv312/bin/activate
 python -m pip install -r requirements.txt
 python -m unittest discover -s tests -v
 python -m uvicorn app.main:app --host 127.0.0.1 --port 8020
@@ -30,4 +33,15 @@ python -m uvicorn app.main:app --host 127.0.0.1 --port 8020
 - app/manual/service.py는 가상 교육자료 3건을 키워드로 검색해 본문을 그대로 반환합니다. 실무 규정이나 법률 안내로 사용하지 마세요.
 - 모델, 실제 PDF·OCR 연동, 승인·저장, 벡터 검색은 후속 단계입니다. 모델과 내부 자료는 각각 models/와 data/에 두고 Git에서 제외합니다.
 
-다음 단계에서 WSL 터미널의 `nvidia-smi --query-gpu=name,memory.total,memory.free --format=csv` 결과를 바탕으로 모델 크기를 결정합니다.
+## STEP 18 · 설치 환경 확인
+
+WSL의 기본 Python이 3.14이면 고정된 pydantic-core 2.33.2 설치가 실패할 수 있습니다. AI 서버는 Python 3.12로 구성합니다. 기존 서버가 실행 중이면 새 터미널에서 확인하세요.
+
+```bash
+cd ~/bond_management_project/ai_service
+source .venv312/bin/activate
+python -m pip check
+python check_env.py
+```
+
+torch와 huggingface-hub는 모델 설치 전에는 없어도 됩니다. GPU 조회는 드라이버에서 제공하는 정보만 읽습니다. CUDA 추론 가능 여부는 모델 설치 단계에서 별도로 검증합니다. 기존 .venv는 삭제하지 않아도 됩니다.

@@ -3,3 +3,5 @@
 *.gguf
 *.safetensors
 *.log
+
+/.venv312/
