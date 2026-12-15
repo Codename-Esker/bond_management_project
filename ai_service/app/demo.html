@@ -23,6 +23,11 @@ th{background:#f5eee6}
 #result{border:none}#result small{display:block;margin:12px 0}
 form,article{min-width:0}
 @media(max-width:950px){section{grid-template-columns:1fr}main{margin:20px auto;padding:0 12px}}
+#upload{background:#faf6f0;border:1px dashed #bfaa94;border-radius:8px;padding:14px;margin-bottom:18px}
+#upload label{font-size:15px}#file{display:block;width:100%;margin:10px 0}
+#upload button{padding:6px 12px;font-size:15px}
+#info{display:block;margin-top:8px;overflow-wrap:anywhere}
+#input{white-space:pre-wrap}#original{font-size:14px;margin:10px 0}
 </style>
 <header>채권 관리 시스템　 /　 업무 지원</header>
 <main>
@@ -30,7 +35,14 @@ form,article{min-width:0}
 <p>가상 자료만 입력하세요. AI 비교는 로컬 Qwen 모델을 사용합니다. 입력값과 결과는 DB에 저장하지 않습니다.</p>
 <nav><button id="doc">변제계획서 분석</button><button id="guide">업무 매뉴얼 검색</button></nav>
 <section>
-<form><label for="input" id="label"></label>
+<form><div id="upload">
+<label for="file">문서 불러오기</label> <small>PDF · JPG · PNG / 10MB, 20쪽 이내</small>
+<input type="file" id="file" accept=".pdf,.png,.jpg,.jpeg">
+<button type="button" id="extract">텍스트 추출</button>
+<label><input type="checkbox" id="force"> PDF 전체 OCR</label>
+<small role="status" id="info">스캔본과 사진은 자동으로 문자를 인식합니다.</small>
+<a hidden id="original" target="_blank" rel="noopener">선택한 원본 열기 ↗</a>
+</div><label for="input" id="label"></label>
 <textarea id="input" required></textarea>
 <button id="submit">규칙 분석</button>
 <button id="ai">AI 비교 분석</button>
@@ -57,7 +69,7 @@ function selectMode(mode){
   el('input').maxLength=mode?300:30000;
   el('label').textContent=mode?'업무 질문':'문서 원문 · 텍스트';
   el('submit').textContent=mode?'검색하기':'규칙 분석';
-  el('ai').hidden=el('hint').hidden=mode;
+  el('upload').hidden=el('ai').hidden=el('hint').hidden=mode;
   el('heading').textContent=mode?'관련 교육자료':'원문 대조';
   el('result').textContent=mode?'입금 확인, 변제계획서 검토, 담당자 변경을 검색해 보세요.':'예시 원문을 분석하고 금액과 횟수를 비교해 보세요.';
 }
@@ -65,6 +77,47 @@ el('doc').onclick=()=>selectMode(false);
 el('guide').onclick=()=>selectMode(true);
 el('input').oninput=()=>{version++;el('result').textContent='입력한 내용으로 다시 실행하세요.'};
 selectMode(false);
+let fileUrl;
+el('file').onchange=()=>{
+  version++;
+  if(fileUrl)URL.revokeObjectURL(fileUrl);
+  el('original').hidden=true;
+  el('info').textContent='텍스트 추출을 누르면 성공 시 입력창의 내용이 교체됩니다.';
+  el('result').textContent='새 파일의 추출 전입니다. 기존 입력문은 아직 변경되지 않았습니다.';
+};
+el('extract').onclick=async()=>{
+  const file=el('file').files[0], info=el('info');
+  if(!file){info.textContent='먼저 파일을 선택하세요.';return}
+  if(file.size>10*1024*1024){info.textContent='10MB 이하 파일을 선택하세요.';return}
+  const request=++version;
+  info.textContent='문서를 읽고 있습니다…';
+  el('result').textContent='추출이 끝나면 원문을 확인하세요.';
+  for(const id of ['file','extract','force','input','submit','ai','guide','doc'])el(id).disabled=true;
+  try{
+    const response=await fetch('/document/extract?force_ocr='+el('force').checked,{
+      method:'POST',headers:{'Content-Type':'application/octet-stream'},body:file
+    });
+    const data=await response.json();
+    if(request!==version)return;
+    if(!response.ok)throw Error(data.detail);
+    el('input').value=data.text;
+    const count=data.methods.filter(v=>v==='OCR').length;
+    info.textContent=data.methods.length+'쪽 중 OCR '+count+'쪽 · '+data.text.length+'자';
+    if(data.empty_pages.length)info.textContent+=' · 글자 없음 '+data.empty_pages.join(', ')+'쪽';
+    if(data.text.length>4000)info.textContent+=' · AI 비교 시 필요한 부분만 남기세요.';
+    if(fileUrl)URL.revokeObjectURL(fileUrl);
+    const type=data.kind==='pdf'?'application/pdf':data.kind==='png'?'image/png':'image/jpeg';
+    fileUrl=URL.createObjectURL(new Blob([file],{type}));
+    el('original').href=fileUrl;
+    el('original').hidden=false;
+    el('result').textContent='추출된 사건번호와 금액을 원본과 대조한 뒤 분석 버튼을 누르세요.';
+  }catch(error){
+    info.textContent=error.message;
+    el('result').textContent='추출 실패 · 입력창에는 이전 내용이 남아 있습니다.';
+  }finally{
+    for(const id of ['file','extract','force','input','submit','ai','guide','doc'])el(id).disabled=false;
+  }
+};
 function formatValue(key,v){
   if(v===null)return '미확인';
   if(typeof v==='string')return v;
