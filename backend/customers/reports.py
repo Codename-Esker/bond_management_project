@@ -7,7 +7,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET
 
 from .access import assigned_loans
-from .collections_rules import first_overdue_day, payment_status
+from .collections_rules import allocate_payments, first_overdue_day, payment_status
 from .models import CreditAccess, DemoCreditReport
 
 
@@ -17,16 +17,10 @@ def repayment_history(loan, today):
         return {}
     checked = timezone.localdate(statement.checked_at)
     deposits = sorted(statement.deposits, key=lambda r: (r["posted"], r["id"]))
-    available = sum(row["amount"] for row in deposits)
     history = []
     paid_count = overdue = 0
     first = None
-    for number, row in enumerate(statement.charges, 1):
-        due = date.fromisoformat(row["due"])
-        if due > checked:
-            break
-        paid = min(available, row["amount"])
-        available -= paid
+    for number, (row, due, paid) in enumerate(allocate_payments(statement, checked), 1):
         missing = row["amount"] - paid
         if not missing:
             status = "납입 완료"

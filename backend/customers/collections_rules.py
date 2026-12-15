@@ -67,6 +67,18 @@ def overdue_status(unpaid_due, today, balance):
     return days, f"{notice} 검토"
 
 
+def allocate_payments(statement, as_of):
+    """기준일까지 도래한 약정에 오래된 회차부터 입금액을 배분합니다."""
+    available = sum(row["amount"] for row in statement.deposits)
+    for charge in statement.charges:
+        due = date.fromisoformat(charge["due"])
+        if due > as_of:
+            break
+        paid = min(available, charge["amount"])
+        available -= paid
+        yield charge, due, paid
+
+
 def payment_status(loan, today):
     if loan.balance == 0:
         return 0, "상환 완료"
@@ -74,14 +86,8 @@ def payment_status(loan, today):
     if statement is None or timezone.localdate(statement.checked_at) != today:
         return None, "입금 확인 대기"
 
-    # 채권 전용 계좌의 확정 입금액을 오래된 약정 회차부터 충당합니다.
-    available = sum(item["amount"] for item in statement.deposits)
-    for charge in statement.charges:
-        due = date.fromisoformat(charge["due"])
-        if due > today:
-            break
-        available -= charge["amount"]
-        if available < 0:
+    for charge, due, paid in allocate_payments(statement, today):
+        if paid < charge["amount"]:
             if due == today:
                 return 0, "오늘 납입 예정"
             return overdue_status(due, today, loan.balance)

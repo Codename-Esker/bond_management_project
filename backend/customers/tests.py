@@ -99,6 +99,25 @@ class WorkEndpointTests(TestCase):
         statement.save()
         self.assertIsNone(self.client.get(url).context["overdue"])
 
+    def test_partial_payment_today_and_future_charge(self):
+        from .reports import repayment_history
+
+        today = timezone.localdate()
+        statement = AccountStatement.objects.create(
+            loan=self.loan, account="PARTIAL", checked_at=timezone.now(),
+            charges=[
+                {"id": str(i), "due": (today + timedelta(days=i)).isoformat(), "amount": 100}
+                for i in (-10, 0, 1)
+            ],
+            deposits=[{"id": "a", "posted": today.isoformat(), "amount": 140}],
+        )
+        self.assertEqual(payment_status(self.loan, today), (0, "오늘 납입 예정"))
+        history = repayment_history(self.loan, today)["history"]
+        self.assertEqual([(r["id"], r["paid"]) for r in history], [("0", 40), ("-10", 100)])
+        statement.deposits[0]["amount"] = 300
+        self.assertEqual(payment_status(self.loan, today), (0, "미납 없음"))
+        self.assertEqual(repayment_history(self.loan, today)["paid_count"], 2)
+
     def test_statement_optional_parts(self):
         from .statements import normalize
         row = {"id": "1", "due": "2026-01-01", "amount": 100, "principal": 90, "interest": 10}

@@ -16,7 +16,7 @@ from django.views.decorators.http import require_GET, require_POST, require_http
 from .apartment import ApartmentQuery, lookup
 from .access import assigned_loans
 from .forms import ScanForm
-from .models import AccountStatement, Asset, CallNote, MarketPrice, VehicleLien
+from .models import AccountStatement, CallNote, VehicleLien
 
 
 def asset_type(loan):
@@ -68,19 +68,21 @@ def receipts(request, pk):
     visible = assigned_loans(request.user)
     current = get_object_or_404(visible, pk=pk)
     today = timezone.localdate()
+    day = today.isoformat()
     rows = []
     total = count = principal = 0
     statements = AccountStatement.objects.filter(
         loan__in=visible, checked_at__date=today,
     ).select_related("loan__customer").order_by("loan__customer__member_number")
     for statement in statements:
-        amounts = [r["amount"] for r in statement.deposits if r["posted"] == today.isoformat()]
+        amounts = [r["amount"] for r in statement.deposits if r["posted"] == day]
         if not amounts:
             continue
         loan = statement.loan
-        rows.append((loan, len(amounts), sum(amounts)))
+        amount = sum(amounts)
+        rows.append((loan, len(amounts), amount))
         principal += loan.principal
-        total += sum(amounts)
+        total += amount
         count += len(amounts)
     return render(request, "customers/receipts.html", {
         "loan": current, "today": today, "rows": rows, "count": count, "total": total,
