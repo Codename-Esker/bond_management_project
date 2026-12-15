@@ -7,10 +7,10 @@
   </form>
   {% if results != None %}
   <div class="matches"><table>
-    <thead><tr><th>회원번호</th><th>이름</th><th>주민번호 앞 6자리</th><th>휴대폰번호</th><th>대출명</th><th>대출금액</th><th>대출잔액</th></tr></thead>
+    <thead><tr><th>회원번호</th><th>이름</th><th>생년(두 자리)</th><th>휴대폰번호</th><th>대출명</th><th>대출금액</th><th>대출잔액</th></tr></thead>
     <tbody>{% for item in results %}
       <tr><td><a href="{% url 'loan_detail' item.pk %}">{{ item.customer.member_number }}</a></td>
-      <td>{{ item.customer.name }}</td><td>{{ item.customer.birth_prefix }}</td><td>{{ item.customer.phone }}</td>
+      <td>{{ item.customer.name }}</td><td>{{ item.customer.birth_prefix|slice:":2" }}년</td><td>{% if item.customer.phone|length >= 10 %}***-****-{{ item.customer.phone|slice:"-4:" }}{% else %}미확인{% endif %}</td>
       <td>{{ item.name }}</td><td>{{ item.principal|floatformat:"0g" }}원</td><td>{{ item.balance|floatformat:"0g" }}원</td></tr>
     {% empty %}<tr><td colspan="7">일치하는 담당 채권이 없습니다.</td></tr>{% endfor %}</tbody>
   </table></div>
