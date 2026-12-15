@@ -1,10 +1,8 @@
 """STEP 19: 가상 변제계획서 한 건으로 로컬 GPU 추론을 확인합니다."""
 import json
-from pathlib import Path
-from time import perf_counter
+from app.model_loader import MODEL, load_model, generate
+from app.document.compare import make_prompt
 
-MODEL = "Qwen/Qwen3-4B-Instruct-2507"
-CACHE = Path(__file__).resolve().parent / "models"
 SAMPLE = """변제계획서
 사건번호 2026개회00001
 월 변제금 300,000원
@@ -29,30 +27,9 @@ def main():
     if not torch.cuda.is_available():
         raise SystemExit("CUDA를 사용할 수 없습니다. 모델 다운로드 전에 python check_env.py로 확인하세요.")
     print("GPU:", torch.cuda.get_device_name(0), "· CUDA:", torch.version.cuda)
-    from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig
-
     print("모델 준비 중:", MODEL, flush=True)
-    quant = BitsAndBytesConfig(load_in_4bit=True, bnb_4bit_quant_type="nf4",
-                                bnb_4bit_compute_dtype=torch.float16)
-    tokenizer = AutoTokenizer.from_pretrained(MODEL, cache_dir=CACHE)
-    model = AutoModelForCausalLM.from_pretrained(
-        MODEL, cache_dir=CACHE, quantization_config=quant, device_map={"": 0},
-        dtype=torch.float16, use_safetensors=True,
-    ).eval()
-    prompt = ("다음 문서에서 " + ", ".join(EXPECTED) + " 항목만 JSON 객체로 출력하세요. "
-              "사건번호는 문자열, 금액과 횟수는 단위와 쉼표 없는 정수로 씁니다. "
-              "없는 값은 null입니다. 설명과 마크다운은 생략하세요.\n" + SAMPLE)
-    inputs = tokenizer.apply_chat_template(
-        [{"role": "user", "content": prompt}], add_generation_prompt=True,
-        tokenize=True, return_tensors="pt", return_dict=True,
-    ).to("cuda:0")
-    torch.cuda.synchronize()
-    start = perf_counter()
-    with torch.inference_mode():
-        output = model.generate(**inputs, max_new_tokens=192, do_sample=False)
-    torch.cuda.synchronize()
-    elapsed = perf_counter() - start
-    answer = tokenizer.decode(output[0, inputs.input_ids.shape[1]:], skip_special_tokens=True)
+    tokenizer, model = load_model(local_only=False)
+    answer, elapsed = generate(tokenizer, model, make_prompt(SAMPLE))
     print(answer)
     print(f"생성 시간 {elapsed:.2f}초 · 최대 GPU 할당량 {torch.cuda.max_memory_allocated()/2**30:.2f} GiB")
     try:
