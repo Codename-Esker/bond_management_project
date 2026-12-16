@@ -7,14 +7,18 @@ from django import forms
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
+from django.db import transaction
 from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_POST, require_http_methods
 
 from .apartment import ApartmentQuery, lookup
 from .access import assigned_loans
+from .collection_log import EntryForm
+from .promise_status import for_loan
 from .forms import ScanForm
 from .models import AccountStatement, CallNote, VehicleLien
 
@@ -32,19 +36,34 @@ def phone_line(user):
     return os.getenv(f"BOND_PHONE_{user.pk}", os.getenv("BOND_OFFICE_PHONE", ""))[:32]
 
 
-def call_context(request, loan):
+def promise_note(pk):
+    return f"전화 상담 #{pk} 등록 시 확인한 납입 약속"
+
+
+def call_context(request, loan, page=None):
+    calls = Paginator(loan.calls.all(), 5).get_page(page or request.GET.get("calls"))
+    # STEP 25에서 자동 생성한 상담 번호로만 연결한다. 메모에서 금액을 다시 추정하지 않는다.
+    linked = {promise_note(call.pk): call for call in calls}
+    entries = loan.collection_entries.filter(channel="전화", result="납입 약속", note__in=linked)
+    statuses = for_loan(loan) if entries else {}
+    for entry in entries:
+        call = linked[entry.note]
+        if call.author_id == entry.author_id:
+            entry.progress = statuses.get(entry.pk)
+            call.promise = entry
     phone = loan.customer.phone.replace("-", "").strip()
     return {
         "asset_type": asset_type(loan),
         "caller": phone_line(request.user),
         "dial_number": phone if re.fullmatch(r"010[0-9]{8}", phone) else "",
-        "calls": Paginator(loan.calls.all(), 5).get_page(request.GET.get("calls")),
+        "calls": calls,
     }
 
 
 @login_required
 @never_cache
 @require_POST
+@transaction.atomic
 def add_call(request, pk):
     loan = get_object_or_404(assigned_loans(request.user), pk=pk)
     body = request.POST.get("body", "").strip()
@@ -53,12 +72,34 @@ def add_call(request, pk):
     elif request.POST.get("receiver") != loan.customer.phone:
         messages.error(request, "휴대폰번호가 변경되어 저장하지 않았습니다. 번호를 다시 확인하세요.")
     else:
-        CallNote.objects.create(
+        promise = None
+        if request.POST.get("confirm_promise") == "on":
+            form = EntryForm({
+                "channel": "전화", "result": "납입 약속", "note": "상담 등록 시 담당자가 확인한 납입 약속",
+                "promise_date": request.POST.get("promise_date"),
+                "promise_amount": request.POST.get("promise_amount"),
+            })
+            if not form.is_valid():
+                from .views import desk_loans, render_loan_detail
+                messages.error(request, "저장하지 않았습니다. 약속일과 금액을 확인해 주세요.")
+                return render_loan_detail(request, *desk_loans(request, pk), action="retry_call")
+            promise = form.save(commit=False)
+            promise.loan, promise.author = loan, request.user
+        call = CallNote.objects.create(
             loan=loan, author=request.user, agent=request.user.get_full_name() or request.user.username,
             caller=phone_line(request.user), receiver=loan.customer.phone, body=body,
         )
-        messages.success(request, "상담을 등록했습니다.")
-    return redirect("loan_detail", pk=pk)
+        if promise:
+            promise.note = promise_note(call.pk)
+            promise.save()
+            messages.success(request, f"상담과 납입 약속을 등록했습니다. {promise.promise_date} · {promise.promise_amount:,}원")
+        else:
+            messages.success(request, "상담을 등록했습니다.")
+        if request.headers.get("X-Call-Form") == "1":
+            return render(request, "customers/calls.html", {
+                "loan": loan, **call_context(request, loan, 1), "saved": True,
+            })
+    return redirect(reverse("loan_detail", args=[pk]) + "#calls")
 
 
 @login_required

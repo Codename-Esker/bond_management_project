@@ -1,0 +1,6 @@
+.call-box .promise {background:#f5ebdc;border-radius:6px;margin:.5rem 0;padding:.65rem}
+.promise summary {font-weight:600;cursor:pointer}
+.promise div {display:flex;gap:.75rem;flex-wrap:wrap;margin:.6rem 0}
+.promise input {font:inherit;color:inherit;padding:.35rem;border:1px solid var(--line);border-radius:4px;width:10em;max-width:100%}
+.promise input[type=checkbox] {width:auto;accent-color:var(--brown)}
+.promise p {margin:.4rem 0;color:#684328}

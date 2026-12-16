@@ -2,14 +2,17 @@
 {% load static %}
 {% block title %}{{ title }} | 채무재조정{% endblock %}
 {% block work %}
-<link rel="stylesheet" href="{% static 'css/adjustment.css' %}?v=capture1">
+<link rel="stylesheet" href="{% static 'css/ai-panel.css' %}">
+<script defer src="{% static 'js/ai-panel.js' %}"></script>
+<link rel="stylesheet" href="{% static 'css/adjustment.css' %}?v=revision25">
 <div class="adjustment">
 <a href="{% url 'loan_detail' loan.pk %}">← 채권 상세</a>
 <h1>채무재조정</h1><p>{{ loan.customer.name }} · {{ loan.customer.member_number }} · {{ loan.name }}</p>
 <nav>{% for key,label in types %}<a href="{% url 'adjustment' loan.pk key %}" {% if kind == key %}aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}</nav>
-{% for message in messages %}<p role="status">{{ message }}</p>{% endfor %}
-<section><h2>{{ title }} 사건번호</h2>
-<form method="post" action="{% url 'case_reference' loan.pk kind %}">{% csrf_token %}{{ consultation.as_p }}<button>번호 저장</button></form>
+{% for message in messages %}<p role="status" class="registered" style="border-left-color:{% if message.tags == 'success' %}#2d6940{% else %}#b34a22{% endif %}"><strong>{{ message }}</strong></p>{% endfor %}
+<section><h2>{{ title }} 등록</h2>
+<form class="entry-row" method="post" action="{% url 'case_reference' loan.pk kind %}">{% csrf_token %}{{ consultation.as_p }}<button>번호 저장</button></form>
+{% if case.reference %}<div class="registered"><strong>{{ title }} 등록 번호</strong>　{{ case.reference }}</div>{% endif %}
 <p>
 {% if kind == 'recovery' %}
   <a href="https://cyber.ccrs.or.kr/" target="_blank" rel="noopener noreferrer">사이버상담부 열기 ↗</a> ·
@@ -18,35 +21,47 @@
   <a href="https://ssgo.scourt.go.kr/ssgo/index.on" target="_blank" rel="noopener noreferrer">법원사건 조회하기 ↗</a>
 {% endif %}
 </p></section>
-<section><h2>스캔 서류 보관</h2>
-<form method="post" enctype="multipart/form-data" action="{% url 'case_upload' loan.pk kind %}">{% csrf_token %}{{ scan.as_p }}<button>서류 보관{% if kind == 'rehab' %} 및 변제정보 인식{% endif %}</button></form>
-{% for doc in files %}
-<article class="archive-entry">
-  <p><strong>{{ doc.filename }}</strong> · {{ doc.uploaded|date:"Y.m.d H:i" }} · {% if kind == "rehab" and doc.review_state %}{% if doc.review_state == "pending" %}승인 대기{% elif doc.review_state == "returned" %}반려{% elif doc.review_state == "withdrawn" %}승인 취소{% elif case.approved_review_id == doc.review_id %}승인 · 적용 중{% else %}이전 승인본{% endif %}{% else %}{{ doc.status }}{% endif %}</p>
-  <iframe loading="lazy" title="{{ doc.filename }} 원본 미리보기" src="{% url 'case_scan' loan.pk doc.pk %}?view=1"></iframe>
-  <a href="{% url 'case_scan' loan.pk doc.pk %}?view=1" target="_blank" rel="noopener">원본 크게 보기</a> · <a href="{% url 'case_scan' loan.pk doc.pk %}">다운로드</a>
-  {% if kind == "rehab" %} · <a href="{% url 'plan_review' loan.pk doc.pk %}"><strong>원본 대조 및 검토</strong></a>{% endif %}
-  {% if doc.plan %}<p>최초 인식값 · {% include "customers/plan_values.html" with plan=doc.plan %}</p>{% endif %}
-</article>{% empty %}<p>보관된 서류가 없습니다.</p>{% endfor %}</section>
-<section><h2>사건진행사항</h2>
-<form id="capture-form" method="post" enctype="multipart/form-data" action="{% url 'case_capture' loan.pk kind %}">
-  {% csrf_token %}
-  <div tabindex="0" id="paste-area">공식 사이트에서 조회한 결과를 캡처한 뒤 여기를 클릭하고 Ctrl + V를 누르세요.</div>
-  {{ capture.as_p }}
-  <img id="capture-preview" alt="저장할 조회 결과" hidden>
-  <p id="capture-status" role="status"></p>
-  <button>조회 결과 저장</button>
+<section><h2>서류 등록</h2>
+<p>PDF · JPG · PNG · WEBP / 최대 10MB · PDF 20쪽 · 단일 이미지 2천만 화소 이내</p>
+<p>저장 시 로컬 Qwen으로 자동 비교합니다. 첫 실행은 시간이 걸립니다. 확인이 필요한 최초 파일은 같은 파일을 다시 선택하면 재비교합니다.</p>
+{% if files %}<p>번호와 필수 항목이 일치하고 AI 비교가 완료되면 이 채권의 기존 {{ title }} 원본과 캡처를 삭제합니다. {% if kind == "rehab" %}기존 승인값은 새 승인 전까지 유지됩니다.{% endif %}</p>{% endif %}
+<form class="entry-row" method="post" enctype="multipart/form-data" action="{% url 'case_upload' loan.pk kind %}">
+  {% csrf_token %}{{ scan.as_p }}
+  <input type="hidden" name="previous" value="{{ files.0.pk }}">
+  {% if kind == "recovery" %}
+  <details style="flex-basis:100%">
+    <summary style="cursor:pointer">상환기간 직접 확인 · 이미지 판독 실패 시</summary>
+    <p>선택한 이미지 원본에서 상환기간을 확인하세요. 직접 입력한 값으로 해당 줄만 보완해 AI와 다시 비교합니다.</p>
+    <label>상환기간 <input name="period" maxlength="12" placeholder="숫자와 단위 입력 (개월, 회, 년)" autocomplete="off"></label>
+    <label><input type="checkbox" name="period_checked" style="width:auto"> 원본에서 숫자와 단위를 확인했습니다.</label>
+  </details>
+  {% endif %}
+  <button>{% if files %}교체 또는 재비교{% else %}등록 및 AI 비교{% endif %}</button>
 </form>
-{% for doc in captures %}
-<article class="archive-entry">
-  <p><strong>{{ doc.uploaded|date:"Y.m.d H:i" }} 저장</strong>
-  {% if doc.case_reference %} · {{ doc.case_reference }}{% endif %}
-  {% if doc.receipt_date %} · 접수일 {{ doc.receipt_date|date:"Y.m.d" }}{% endif %}</p>
-  <a href="{% url 'case_scan' loan.pk doc.pk %}?view=1" target="_blank" rel="noopener" title="원본 크게 보기">
-    <img loading="lazy" src="{% url 'case_scan' loan.pk doc.pk %}?view=1" alt="{{ doc.filename }} 조회 결과"></a>
-  <a href="{% url 'case_scan' loan.pk doc.pk %}">원본 다운로드</a>
-</article>{% empty %}<p>저장된 조회 결과 이미지가 없습니다.</p>{% endfor %}
+{% for doc in files %}
+<article class="registered">
+<h2>{{ title }} {% if "담당자 확인 필요" in doc.status %}인식 후보{% else %}등록 정보{% endif %}</h2>
+<p>{{ doc.filename }} · {{ doc.uploaded|date:"Y.m.d H:i" }}</p>
+{% if doc.case_reference and case.reference and case.reference != doc.case_reference %}
+<p role="alert">등록 번호가 다른 이전 서류입니다. 해당 번호의 새 파일을 등록하세요.</p>
+{% else %}
+<p>{{ doc.status }}{% if not doc.case_reference %} · 문서 번호 미확인{% endif %}</p>
+<small>인식된 항목만 표시합니다. 빠진 내용이나 잘못 읽은 숫자가 있는지 원본과 대조하세요.</small>
+<dl>
+{% if doc.case_reference %}<dt>문서 번호</dt><dd>{{ doc.case_reference }}</dd>{% endif %}
+{% if doc.receipt_date %}<dt>접수일</dt><dd>{{ doc.receipt_date|date:"Y.m.d" }}</dd>{% endif %}
+{% for key,value in doc.plan.summary.items %}<dt>{{ key }}</dt><dd>{{ value }}</dd>{% endfor %}
+</dl>
+{% if kind == "rehab" %}<p>{% include "customers/plan_values.html" with plan=doc.plan %}</p>{% endif %}
+{% endif %}
+{% if case.approved_review %}<p><b>현재 승인값</b> · {% include "customers/plan_values.html" with plan=case.approved_review.plan %}</p>{% endif %}
+<a href="{% url 'case_scan' loan.pk doc.pk %}?view=1" target="_blank" rel="noopener">원본 보기</a>
+{% if kind == "rehab" and not doc.is_capture %} · <a href="{% url 'plan_review' loan.pk doc.pk %}">원본 대조 및 검토</a>
+{% if doc.review_state == "pending" %} · 승인 대기{% elif doc.review_state == "returned" %} · 반려{% endif %}
+{% elif not doc.is_capture %}<details><summary>AI 비교 분석</summary>{% include "customers/ai_panel.html" with scan=doc %}</details>{% endif %}
+</article>
+{% empty %}<p>등록된 파일이 없습니다.</p>{% endfor %}</section>
+{% if events %}<section><h2>등록 이력</h2>
 {% for event in events %}<p><strong>{{ event.event_date|date:"Y.m.d" }}</strong> · {{ event.detail|linebreaksbr }}</p>{% endfor %}
-</section></div>
-<script defer src="{% static 'js/case-capture.js' %}"></script>
+</section>{% endif %}</div>
 {% endblock %}

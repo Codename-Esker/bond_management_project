@@ -1,0 +1,14 @@
+body button, .work .notice-link, .work .record-buttons a, .work .asset-link,
+.work .adjustment nav a {white-space:nowrap;word-break:keep-all;flex-shrink:0}
+.work .desk .actions {display:flex;flex-wrap:nowrap;overflow-x:auto;gap:clamp(5px,.7vw,12px);padding-bottom:6px}
+.work .desk .actions > :is(button,a.notice-link) {
+  flex:1 0 max-content;display:flex;align-items:center;justify-content:center;
+  font-size:clamp(14px,1.08vw,18px);padding:.78em .65em;min-height:44px;
+}
+.work .promise-line,.work .case-line,.work .registered {background:#f3eadc;border-left:4px solid #846042;padding:.65em .9em;margin:.5em 0;overflow-wrap:anywhere}
+.work .adjustment {font-size:clamp(15px,1.12vw,18px)}
+.adjustment .entry-row {display:flex;flex-wrap:wrap;align-items:end;gap:.6em}
+.adjustment .entry-row p {flex:1 1 14em;min-width:0;margin:0}
+.adjustment .entry-row button {min-height:44px}
+.adjustment .registered dl {display:grid;grid-template-columns:max-content minmax(0,1fr);gap:.55em 1.1em}
+.adjustment .registered dd {margin:0}

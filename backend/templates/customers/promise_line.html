@@ -1,0 +1,13 @@
+{% with info=promise.progress %}
+<div class="promise-line">
+  <b>납입 약속</b> {{ promise.promise_date|date:"Y.m.d" }} · {{ promise.promise_amount|floatformat:"0g" }}원
+  {% if info %}
+    <strong style="white-space:nowrap;color:{% if info.state == '약속이행' %}#176246{% elif info.state == '미이행' %}#972e21{% elif info.state == '약속대기' %}#34536d{% else %}#854510{% endif %}"> · {{ info.state }}</strong>
+    {% if info.checked and not info.uncertain %}
+      <div>기한 내 입금 {{ info.paid|floatformat:"0g" }}원 · 약속 부족액 {{ info.remaining|floatformat:"0g" }}원</div>
+    {% endif %}
+    {% if info.note %}<div>{{ info.note }}</div>{% endif %}
+    {% if info.checked %}<small>입금자료 기준 {{ info.checked|date:"Y.m.d H:i" }}</small>{% endif %}
+  {% endif %}
+</div>
+{% endwith %}

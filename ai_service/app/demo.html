@@ -1,0 +1,296 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>채권관리 업무 지원</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f8f4ee;color:#34261d;font:16px/1.6 system-ui,sans-serif;word-break:keep-all}
+header{background:#432b20;color:white;padding:17px 6%;font-size:20px;font-weight:bold}
+main{max-width:1240px;margin:42px auto;padding:0 24px}nav{display:flex;gap:8px;margin:25px 0}
+button,textarea{font:inherit;border:1px solid #d8cabe;border-radius:7px;padding:10px 17px;background:white;color:inherit}
+button{cursor:pointer;font-weight:600}button.active,form button{background:#543323;color:white;border-color:#543323}
+section{display:grid;grid-template-columns:2fr 3fr;gap:20px}
+form,article{background:white;padding:26px;border:1px solid #e2d7cc;border-radius:12px}
+h1,h2{margin:0 0 10px}h2,label{font-size:20px;font-weight:bold}
+textarea{display:block;resize:vertical;width:100%;margin:16px 0;line-height:1.9;background:#fffcf7}
+p,small{color:#725f50}article div{padding:11px 0;border-bottom:1px solid #eee3da}b{float:right;color:#894323}
+#submit{background:white;color:#543323}
+#ai:disabled{opacity:.6;cursor:wait}
+table{width:100%;border-collapse:collapse;font-size:15px}
+td,th{text-align:left;padding:12px 5px;border-bottom:1px solid #eaded2;overflow-wrap:anywhere}
+th{background:#f5eee6}
+.review{background:#fff3dc;color:#854514}
+#result{border:none}#result small{display:block;margin:12px 0}
+form,article{min-width:0}
+@media(max-width:950px){section{grid-template-columns:1fr}main{margin:20px auto;padding:0 12px}}
+#upload{background:#faf6f0;border:1px dashed #bfaa94;border-radius:8px;padding:14px;margin-bottom:18px}
+#upload label{font-size:15px}#file{display:block;width:100%;margin:10px 0}
+#upload button{padding:6px 12px;font-size:15px}
+#info{display:block;margin-top:8px;overflow-wrap:anywhere}
+#input{white-space:pre-wrap}#original{font-size:14px;margin:10px 0}
+#examples{margin:0 0 18px}
+#examples select{font:inherit;padding:8px;background:white;border:1px solid #d8cabe;border-radius:6px;max-width:100%}
+#examples button{padding:8px 14px}
+#examples label{font-size:15px;display:block;margin-bottom:5px}
+#result strong{display:block;background:#f5eee6;padding:10px;margin-bottom:12px}
+article div{overflow-wrap:anywhere}
+#result>div{display:flex;gap:12px;justify-content:space-between}
+#result b{max-width:65%;text-align:right}
+#target{margin:16px 0;padding:12px;background:#f5eee6;border-radius:8px}
+#target label{font-size:15px}
+#criteria input{width:100%;padding:8px;border:1px solid #cbb9a9;border-radius:5px;font:inherit}
+#criteria:not([hidden]){display:grid;grid-template-columns:1fr 1fr;gap:10px}
+#criteria label{min-width:0}
+#result pre{white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.65 system-ui;background:#faf6f0;padding:12px}
+#result .warn{color:#992b14;background:#fff0df}
+</style>
+<header>채권 관리 시스템　 /　 업무 지원</header>
+<main>
+<h1>업무 지원 실습</h1>
+<p>가상 자료만 입력하세요. AI 비교는 로컬 Qwen 모델을 사용합니다. 입력값과 결과는 DB에 저장하지 않습니다.</p>
+<nav><button id="doc">법원 문서 분석</button><button id="guide">업무 매뉴얼 검색</button></nav>
+<section>
+<form><div id="examples">
+<label for="example">가상 예시 9개 · 입력문 교체</label>
+<select id="example"></select> <button id="use" type="button">예시 불러오기</button>
+</div><div id="upload">
+<label for="file">문서 불러오기</label> <small>PDF · JPG · PNG · WEBP / 10MB, 20쪽 이내</small>
+<input type="file" id="file" accept=".pdf,.png,.jpg,.jpeg,.webp">
+<button type="button" id="extract">텍스트 추출</button>
+<label><input type="checkbox" id="force"> PDF 전체 OCR</label>
+<small role="status" id="info">스캔본과 사진은 자동으로 문자를 인식합니다.</small>
+<a hidden id="original" target="_blank" rel="noopener">선택한 원본 열기 ↗</a>
+</div>
+<div id="target">
+<label><input type="checkbox" id="allocation"> 당사 채권 찾기</label>
+<div id="criteria" hidden>
+<label>당사명<input id="company" maxlength="120" placeholder="문서상 회사명"></label>
+<label>채권번호<input id="number" maxlength="40" placeholder="여러 건일 때 입력"></label>
+</div>
+</div>
+<label for="input" id="label"></label>
+<textarea id="input" required></textarea>
+<button id="submit">규칙 분석</button>
+<button id="ai">AI 비교 분석</button>
+<p id="hint"><small>AI 비교는 원문 4,000자까지 가능합니다. 당사 채권은 선택한 부분만 비교합니다. 첫 실행 시 모델을 불러옵니다.</small></p></form>
+<article aria-live="polite"><h2 id="heading"></h2><div id="result"></div></article>
+</section>
+</main>
+<script>
+const el=id=>document.getElementById(id);
+const samples=[`변제계획서
+사건번호 2026개회00001
+월 변제금 300,000원
+변제횟수 36회
+총 변제예정액 10,800,000원`,'입금 약속을 받았는데 연체일수가 왜 그대로인가요?'];
+const examples=[
+  samples[0],
+  `개인회생 개시결정문
+사건번호 2026개회00002
+법원명 가상회생법원
+개시결정일 2026-12-03
+신고기간 2026-12-04 ~ 2026-12-18`,
+  `개인회생 인가결정문
+사건번호 2026개회00003
+법원명 가상회생법원
+인가일 2026-12-09
+결정 내용 변제계획 인가`,
+  `채권자 목록
+사건번호 2026개회00004
+채권자명 가상금융
+채권번호 003
+원금 2,000,000원
+이자 50,000원`,
+  `파산선고 결정문
+사건번호 2026하단00005
+법원명 가상회생법원
+선고일 2026-12-11
+결정 내용 파산 선고`,
+  `지급명령
+사건번호 2026차전00006
+법원명 가상지방법원
+청구금액 1,250,000원
+원금 1,200,000원
+이자 50,000원`,
+  `가압류 결정문
+사건번호 2026카단00007
+법원명 가상지방법원
+결정일 2026-12-14
+청구금액 3,000,000원
+대상 재산 예금채권`,
+  `채권자 목록
+사건번호 2026개회00008
+채권번호 | 채권자명 | 원금 | 이자 | 월 변제금 | 변제횟수 | 총 배정액
+001 | 한빛가상 | 6,000,000원 | 50,000원 | 150,000원 | 36회 | 5,400,000원
+002 | 가상금융 | 2,000,000원 | 50,000원 | 50,000원 | 36회 | 1,800,000원
+003 | 가상금융 | 4,000,000원 | 30,000원 | 100,000원 | 36회 | 3,600,000원`
+];
+examples.push(`신용회복
+접수번호 2026-00123
+확정일 2026-12-15
+조정금액 6,000,000원
+월 상환금 100,000원
+상환기간 60개월
+최초 납입일 2027-01-15`);
+examples.forEach((sample,i)=>el('example').add(new Option(i===7?'당사 배정 · 복수 채권':sample.split('\n')[0],i)));
+let manual=false, version=0;
+function selectMode(mode){
+  samples[+manual]=el('input').value || samples[+manual];
+  manual=mode;
+  version++;
+  el('doc').classList.toggle('active',!manual);
+  el('guide').classList.toggle('active',manual);
+  el('input').value=samples[+mode];
+  el('input').rows=mode?4:7;
+  el('input').maxLength=mode?300:30000;
+  el('label').textContent=mode?'업무 질문':'문서 원문 · 텍스트';
+  el('submit').textContent=mode?'검색하기':'규칙 분석';
+  el('target').hidden=el('examples').hidden=el('upload').hidden=el('ai').hidden=el('hint').hidden=mode;
+  el('heading').textContent=mode?'관련 교육자료':'원문 대조';
+  el('result').textContent=mode?'입금 확인, 변제계획서 검토, 담당자 변경을 검색해 보세요.':'예시 원문을 분석하고 금액과 횟수를 비교해 보세요.';
+}
+el('doc').onclick=()=>selectMode(false);
+el('guide').onclick=()=>selectMode(true);
+el('input').oninput=()=>{version++;el('result').textContent='입력한 내용으로 다시 실행하세요.'};
+selectMode(false);
+function updateTarget(){
+  el('criteria').hidden=!el('allocation').checked;
+  el('input').oninput();
+}
+el('allocation').onchange=updateTarget;
+el('company').oninput=el('number').oninput=()=>el('input').oninput();
+let fileUrl;
+el('use').onclick=()=>{
+  el('file').value='';
+  el('file').onchange();
+  if(el('example').value==='7'){
+    el('allocation').checked=true;
+    el('company').value='가상금융';
+    el('number').value='002';
+    updateTarget();
+  }
+  el('input').value=examples[el('example').value];
+  el('info').textContent='가상 예시입니다. 파일 없이 분석할 수 있습니다.';
+  el('result').textContent='원문 제목을 확인하고 분석 버튼을 누르세요.';
+};
+el('file').onchange=()=>{
+  el('allocation').checked=false;
+  el('company').value=el('number').value='';
+  updateTarget();
+  version++;
+  if(fileUrl)URL.revokeObjectURL(fileUrl);
+  el('original').hidden=true;
+  el('info').textContent='텍스트 추출을 누르면 성공 시 입력창의 내용이 교체됩니다.';
+  el('result').textContent='새 파일의 추출 전입니다. 기존 입력문은 아직 변경되지 않았습니다.';
+};
+el('extract').onclick=async()=>{
+  const file=el('file').files[0], info=el('info');
+  if(!file){info.textContent='먼저 파일을 선택하세요.';return}
+  if(file.size>10*1024*1024){info.textContent='10MB 이하 파일을 선택하세요.';return}
+  const request=++version;
+  info.textContent='문서를 읽고 있습니다…';
+  el('result').textContent='추출이 끝나면 원문을 확인하세요.';
+  for(const id of ['allocation','company','number','example','use','file','extract','force','input','submit','ai','guide','doc'])el(id).disabled=true;
+  try{
+    const response=await fetch('/document/extract?force_ocr='+el('force').checked,{
+      method:'POST',headers:{'Content-Type':'application/octet-stream'},body:file
+    });
+    const data=await response.json();
+    if(request!==version)return;
+    if(!response.ok)throw Error(data.detail);
+    el('input').value=data.text;
+    const count=data.methods.filter(v=>v==='OCR').length;
+    info.textContent=data.methods.length+'쪽 중 OCR '+count+'쪽 · '+data.text.length+'자';
+    if(data.empty_pages.length)info.textContent+=' · 글자 없음 '+data.empty_pages.join(', ')+'쪽';
+    if(data.text.length>4000)info.textContent+=' · AI 비교 시 필요한 부분만 남기세요.';
+    if(fileUrl)URL.revokeObjectURL(fileUrl);
+    const type=data.kind==='pdf'?'application/pdf':data.kind==='png'?'image/png':data.kind==='webp'?'image/webp':'image/jpeg';
+    fileUrl=URL.createObjectURL(new Blob([file],{type}));
+    el('original').href=fileUrl;
+    el('original').hidden=false;
+    el('result').textContent='추출된 사건번호와 금액을 원본과 대조한 뒤 분석 버튼을 누르세요.';
+  }catch(error){
+    info.textContent=error.message;
+    el('result').textContent='추출 실패 · 입력창에는 이전 내용이 남아 있습니다.';
+  }finally{
+    for(const id of ['allocation','company','number','example','use','file','extract','force','input','submit','ai','guide','doc'])el(id).disabled=false;
+  }
+};
+function formatValue(key,v){
+  if(v===null)return '미확인';
+  if(typeof v==='string')return v;
+  return v.toLocaleString('ko-KR')+(key==='변제횟수'?'회':'원');
+}
+function renderComparison(out,data){
+  const table=document.createElement('table');
+  table.innerHTML='<thead><tr><th>항목</th><th>규칙</th><th>Qwen</th></tr></thead>';
+  for(const [key,value] of Object.entries(data.rules.fields)){
+    const row=(table.tBodies[0] || table.createTBody()).insertRow();
+    if(data.review.includes(key))row.className='review';
+    for(const item of [key,formatValue(key,value),formatValue(key,data.ai[key])]){
+      row.insertCell().textContent=item;
+    }
+  }
+  const stats=document.createElement('small');
+  stats.textContent='AI 생성 '+data.seconds+'초 · '+(data.reused?'모델 재사용':'첫 모델 로딩')+(data.rules.amount_check && !data.rules.source?' · 규칙 기준 총액 검산 '+data.rules.amount_check:'');
+  out.append(table,stats,data.review.length?'원문 확인 필요 · '+data.review.join(', '):'두 추출 결과가 같습니다. 금액 검산과 원문을 따로 확인하세요.');
+}
+document.querySelector('form').onsubmit=async event=>{
+  event.preventDefault();
+  const request=++version, value=el('input').value, out=el('result');
+  const ai=event.submitter===el('ai');
+  const target=!manual && el('allocation').checked;
+  const company=el('company').value.trim(), number=el('number').value.trim();
+  if(target && !company){out.textContent='문서에 적힌 당사명을 입력하세요.';return}
+  if(ai && !target && value.length>4000){out.textContent='AI 비교는 4,000자 이내로 입력하세요.';return}
+  if(ai)el('ai').disabled=true;
+  out.textContent=ai?'로컬 모델 준비 및 분석 중…':'확인 중…';
+  try{
+    const response=await fetch(target?'/document/allocation':manual?'/manual/search':ai?'/document/compare':'/document/analyze',{
+      method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify(target?{text:value,company,number,ai}:manual?{question:value}:{text:value})
+    });
+    const data=await response.json();
+    if(request!==version)return;
+    if(!response.ok){out.textContent=response.status===503?data.detail+' 규칙 분석은 계속 사용할 수 있습니다.':'입력 내용과 서버 상태를 확인하세요.';return}
+    out.replaceChildren();
+    if(manual){
+      if(!data.results.length)out.textContent='관련 교육자료를 찾지 못했습니다. 관리자에게 확인하세요.';
+      for(const item of data.results){
+        const p=document.createElement('p');
+        p.textContent=item.text;
+        out.append(item.source,p);
+      }
+      return;
+    }
+    const rules=data.rules || data;
+    if(rules.document_type){
+      const title=document.createElement('strong');
+      title.textContent='판별 유형 · '+rules.document_type;
+      out.append(title);
+    }
+    if(rules.source){
+      const proof=document.createElement('pre');
+      proof.textContent=rules.source;
+      const check=document.createElement('strong');
+      check.textContent='월 변제금 × 횟수와 총 배정액 비교 · '+rules.amount_check;
+      if(rules.amount_check!=='일치')check.className='warn';
+      out.append('전체 '+rules.count+'건 중 선택한 채권 · 입력문 '+rules.line+'행',proof,check);
+    }
+    if(rules.source && rules.amount_check==='불일치'){
+      out.append('원문에 적힌 총액이 계산값과 다릅니다. 회차별 금액과 원문을 확인하세요.');
+    }
+    if(data.ai){renderComparison(out,data);return}
+    if(data.status==='INVALID_OUTPUT'){out.append(data.message);Object.assign(data,data.rules);delete data.message}
+    if(data.message){out.textContent=data.message;return}
+    for(const [name,v] of Object.entries(data.fields)){
+      const row=document.createElement('div'), val=document.createElement('b');
+      val.textContent=v===null?'원문 확인 필요':formatValue(name,v);
+      row.append(name,val);
+      out.append(row);
+    }
+    if(data.amount_check && !data.source)out.append('월 변제금 × 횟수와 총액 비교 · '+data.amount_check);
+  }catch{if(request===version)out.textContent='서버 연결을 확인하세요.'}
+  finally{if(ai)el('ai').disabled=false}
+};
+</script></html>

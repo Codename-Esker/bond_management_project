@@ -17,3 +17,17 @@ uploads/
 *.zip
 *:Zone.Identifier
 staticfiles/
+
+# Local development artifacts
+.venv312/
+*.patch
+*.sqlite
+*.sqlite-*
+*.db
+*.log
+*.safetensors
+*.gguf
+/ai_service/models/
+/bond_backups/
+/recovery_step*.webp
+/*demo*.pdf

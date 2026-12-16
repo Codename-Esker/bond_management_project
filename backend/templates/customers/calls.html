@@ -10,13 +10,25 @@
       <div>상담자<b>{% firstof user.get_full_name user.username %}</b></div>
     </div>
     <label for="body">통화내용</label>
-    <textarea id="body" name="body" rows="3" maxlength="2000" required placeholder="통화내용을 입력하세요. 등록 시각과 표시된 번호가 저장됩니다."></textarea>
+    <textarea id="body" name="body" rows="3" maxlength="2000" required placeholder="통화내용을 입력하세요. 등록 시각과 표시된 번호가 저장됩니다.">{% if action == 'retry_call' %}{{ request.POST.body }}{% endif %}</textarea>
+    <details class="promise" {% if action == 'retry_call' %}open{% endif %}>
+      <summary>납입 약속 함께 등록</summary>
+      <p role="status">{% if action == 'retry_call' %}오늘 이후 날짜와 1원 이상의 금액을 확인하고 다시 체크하세요.{% else %}예시 · 내일 30만원 입금 약속{% endif %}</p>
+      <div>
+        <label>약속일 <input type="date" name="promise_date" min="{% now 'Y-m-d' %}" {% if action == 'retry_call' %}value="{{ request.POST.promise_date }}"{% endif %}></label>
+        <label>금액(원) <input type="number" name="promise_amount" min="1" max="999999999999999" {% if action == 'retry_call' %}value="{{ request.POST.promise_amount }}"{% endif %}></label>
+      </div>
+      <label><input type="checkbox" name="confirm_promise"> 날짜와 금액을 확인했습니다. 회수관리에도 등록합니다.</label>
+    </details>
     <button>상담등록</button>
   </form>
+  <p role="status" data-call-status>{% if saved %}{% for message in messages %}{{ message }}{% endfor %}{% endif %}</p>
   {% for call in calls %}
     <article><strong>{{ call.created_at|date:"Y.m.d H:i:s" }} · {{ call.agent }}</strong>
     <small>{{ call.caller|default:"업무번호 미설정" }} → {{ call.receiver }}</small>
-    <div style="white-space:pre-wrap">{{ call.body }}</div>{% include "customers/record_buttons.html" with kind="call" item=call %}</article>
+    <div style="white-space:pre-wrap">{{ call.body }}</div>
+    {% if call.promise.promise_date %}{% include "customers/promise_line.html" with promise=call.promise %}{% endif %}
+    {% include "customers/record_buttons.html" with kind="call" item=call %}</article>
   {% endfor %}
   {% if calls.has_previous %}<a href="?calls={{ calls.previous_page_number }}#calls">최근 상담</a>{% endif %}
   {% if calls.has_next %}<a href="?calls={{ calls.next_page_number }}#calls">이전 상담</a>{% endif %}

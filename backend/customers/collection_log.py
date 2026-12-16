@@ -9,6 +9,7 @@ from django.views.decorators.http import require_http_methods
 
 from .access import assigned_loans
 from .models import CollectionEntry
+from .promise_status import for_loan
 
 
 class EntryForm(forms.ModelForm):
@@ -58,7 +59,12 @@ def collection_log(request, pk):
         entries = entries.filter(channel=channel)
     else:
         channel = ""
+    page = Paginator(entries, 10).get_page(request.GET.get("page"))
+    if any(entry.promise_date for entry in page):
+        statuses = for_loan(loan)
+        for entry in page:
+            entry.progress = statuses.get(entry.pk)
     return render(request, "customers/collection_log.html", {
         "loan": loan, "form": form, "channels": CollectionEntry.CHANNELS,
-        "channel": channel, "page": Paginator(entries, 10).get_page(request.GET.get("page")),
+        "channel": channel, "page": page,
     })

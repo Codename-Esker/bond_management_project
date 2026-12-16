@@ -1,0 +1,40 @@
+services:
+  web:
+    build:
+      context: ./docker/bond
+      target: web
+    user: "${BOND_UID:-1000}:${BOND_GID:-1000}"
+    environment:
+      DJANGO_SECRET_KEY: "${DJANGO_SECRET_KEY:?Load .env.local}"
+      DJANGO_DEBUG: "1"
+      DJANGO_ALLOWED_HOSTS: "127.0.0.1,localhost"
+      BOND_IN_COMPOSE: "1"
+    ports:
+      - "127.0.0.1:8010:8010"
+    volumes:
+      - ./backend:/project/backend
+      - ./ai_service/app/manual:/project/ai_service/app/manual:ro
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8010/', timeout=4)"]
+      interval: 5s
+      timeout: 6s
+      retries: 12
+  ai:
+    build:
+      context: ./docker/bond
+      target: ai
+    user: "${BOND_UID:-1000}:${BOND_GID:-1000}"
+    environment:
+      HF_HUB_OFFLINE: "1"
+      HF_HOME: /tmp/hf
+    ports:
+      - "127.0.0.1:8020:8020"
+    volumes:
+      - ./ai_service/app:/project/ai_service/app:ro
+      - ./ai_service/tests:/project/ai_service/tests:ro
+      - ./ai_service/run_qwen.py:/project/ai_service/run_qwen.py:ro
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u,json; assert json.load(u.urlopen('http://127.0.0.1:8020/health',timeout=4))['status']=='ok'"]
+      interval: 5s
+      timeout: 6s
+      retries: 12

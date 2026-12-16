@@ -738,7 +738,8 @@ class WorkEndpointTests(TestCase):
         response = self.client.post(reverse("loan_search", args=[self.loan.pk]), {"field": "phone", "query": "3333"})
         self.assertEqual(list(response.context["results"]), [self.loan])
 
-    def test_case_reference_capture_and_scan(self):
+    @patch("customers.auto_compare.call_ai", side_effect=TimeoutError)
+    def test_case_reference_capture_and_scan(self, offline):
         self.client.force_login(self.worker)
         args = [self.loan.pk, "bankruptcy"]
         target = reverse("adjustment", args=args)
@@ -748,15 +749,15 @@ class WorkEndpointTests(TestCase):
         image = BytesIO()
         Image.new("RGB", (1, 1)).save(image, format="PNG")
         png = image.getvalue()
-        for route, field in [("case_capture", "image"), ("case_upload", "scan")]:
-            with self.subTest(route=route):
-                response = self.client.post(
-                    reverse(route, args=args), {field: SimpleUploadedFile("test.png", png)},
-                )
-                self.assertRedirects(response, target)
-        capture = CaseScan.objects.get(case__loan=self.loan, is_capture=True)
-        scan = CaseScan.objects.get(case__loan=self.loan, is_capture=False)
-        self.assertEqual((capture.case_reference, bytes(scan.original)), ("2026-01", png))
+        self.assertContains(self.client.get(target), 'type="file"', count=1)
+        self.client.post(reverse("case_capture", args=args), {"image": SimpleUploadedFile("old.png", png)})
+        self.assertFalse(CaseScan.objects.filter(case__loan=self.loan).exists())
+        with patch("customers.adjustments.read_document", return_value="사건번호 2026-01\n선고일 2026.12.15"):
+            response = self.client.post(reverse("case_upload", args=args), {"scan": SimpleUploadedFile("test.png", png)})
+        self.assertRedirects(response, target)
+        scan = CaseScan.objects.get(case__loan=self.loan)
+        self.assertEqual((scan.case_reference, bytes(scan.original)), ("2026-01", png))
+        self.assertContains(self.client.get(target), "2026-12-15")
 
 
 class OverdueTests(SimpleTestCase):

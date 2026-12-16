@@ -45,7 +45,7 @@
         <strong>{{ entry.channel }} · {{ entry.result }}</strong>
         <small>{{ entry.created_at|date:"Y.m.d H:i" }} · {{ entry.author.get_full_name|default:entry.author.username }}</small>
         <p>{{ entry.note }}</p>
-        {% if entry.promise_date %}<div>납입 약속　{{ entry.promise_date|date:"Y.m.d" }} · {{ entry.promise_amount|floatformat:"0g" }}원</div>{% endif %}
+    {% if entry.promise_date %}{% include "customers/promise_line.html" with promise=entry %}{% endif %}
         {% if entry.follow_up %}<div>다음 연락　{{ entry.follow_up|date:"Y.m.d" }}</div>{% endif %}
       </article>
     {% empty %}<p>해당 활동 기록이 없습니다.</p>{% endfor %}

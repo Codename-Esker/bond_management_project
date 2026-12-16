@@ -1,0 +1,56 @@
+{% extends "customers/work_base.html" %}
+{% load static %}
+{% block title %}업무 매뉴얼 | 채권 관리 시스템{% endblock %}
+{% block work %}
+<link rel="stylesheet" href="{% static 'css/manual.css' %}">
+<section class="manual">
+  <h1>업무 매뉴얼</h1>
+  <p>고객명, 전화번호, 사건번호는 입력하지 마세요. 가상 자료를 사용하는 실습용 안내입니다.</p>
+  <form method="post" action="{% url 'manual' %}" id="manual-search">
+    {% csrf_token %}
+    <input type="search" name="question" value="{{ question }}" aria-label="업무 질문" maxlength="300" autocomplete="off" required placeholder="예) 약속금액 중 일부만 입금되면 어떻게 표시되나요?">
+    <button name="mode" value="keyword">검색</button>
+    <button name="mode" value="ai">AI 추천</button>
+  </form>
+  <div class="manual-links">자주 묻는 질문
+    <a href="?guide=M02">상담 등록</a><a href="?guide=M04">입금 시각</a><a href="?guide=M08">당사 배정액</a><a href="?guide=M09">서류 교체</a>
+  </div>
+  <p id="progress" role="status" {% if not notice %}hidden{% endif %}>{{ notice }}</p>
+  <div class="manual-grid">
+    <nav aria-label="매뉴얼 목차">
+      <h2>목차 <small>{{ count }}개</small></h2>
+      {% for group,guides in groups.items %}
+      <h3>{{ group }}</h3>
+      {% for g in guides %}<a href="?guide={{ g.id }}" {% if g.id == results.0.id %}aria-current="page"{% endif %}>{{ g.title }}</a>{% endfor %}
+      {% endfor %}
+    </nav>
+    <div>
+    {% for g in results %}
+      {% if forloop.first %}
+      <article>
+        <div class="manual-source"><b>{% if mode == 'ai' %}Qwen 추천{% elif mode == 'guide' %}실습 가이드{% else %}검색 결과{% endif %}</b> {{ g.group }}　/　{{ g.title }}</div>
+        <h2>{{ g.question }}</h2>
+        <p>{{ g.answer }}</p>
+        <h3>처리 순서</h3>
+        <ol>{% for step in g.steps %}<li>{{ step }}</li>{% endfor %}</ol>
+        <aside><strong>확인 사항</strong>　{{ g.caution }}</aside>
+        <footer><span>출처　실습 매뉴얼 {{ g.id }} · {{ g.title }}</span>
+          {% if g.link == 'promise_board' %}<a href="{% url 'promise_board' %}">납입 약속 관리 →</a>{% else %}<a href="{% url 'workspace' %}">채권 조회 →</a>{% endif %}
+        </footer>
+      </article>
+      {% if results|length > 1 %}<h3>함께 확인할 항목</h3>{% endif %}
+      {% else %}<a class="manual-more" href="?guide={{ g.id }}">{{ g.title }} →</a>{% endif %}
+    {% empty %}
+      <article><h2>목차에서 업무를 선택하세요.</h2><p>질문을 짧게 바꾸거나 ‘미이행’, ‘신용회복’처럼 화면에 표시된 용어로 검색해 보세요.</p></article>
+    {% endfor %}
+    </div>
+  </div>
+</section>
+<script>
+document.getElementById('manual-search').addEventListener('submit', event => {
+  const status = document.getElementById('progress');
+  status.hidden = false;
+  status.textContent = event.submitter?.value === 'ai' ? '로컬 Qwen이 관련 매뉴얼을 찾고 있습니다. 첫 실행에는 시간이 걸립니다.' : '매뉴얼 검색 중…';
+});
+</script>
+{% endblock %}

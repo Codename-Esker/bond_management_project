@@ -13,6 +13,7 @@ from django.views.decorators.http import require_GET, require_http_methods
 
 from .collections_rules import payment_status
 from .models import AccountStatement, Loan
+from .promise_status import preview_changes
 from .statements import prepare_statement, save_statement
 
 SALT = "customers.statement.preview.v1"
@@ -91,6 +92,7 @@ def bank_import(request, pk):
                 "charges": candidate.charges, "preview": summary(candidate), "new": new, "stage": stage, "days": days,
                 "amount": sum(row["amount"] for row in new),
                 "new_account": candidate.account,
+                "promise_changes": preview_changes(loan, old, candidate),
                 "token": signing.dumps({"data": data, "version": version}, salt=SALT, compress=True),
             })
         except signing.BadSignature:
@@ -113,12 +115,12 @@ def demo_file(request, pk):
         raise Http404
     now = timezone.now()
     charges = old.charges
-    deposits = [{key: row[key] for key in ("id", "posted", "amount")} for row in old.deposits]
+    deposits = [{key: row[key] for key in ("id", "posted", "amount", "posted_at") if key in row} for row in old.deposits]
     remaining = sum(r["amount"] for r in charges if r["due"] <= timezone.localdate(now).isoformat())
     remaining -= sum(r["amount"] for r in deposits)
     if remaining > 0:
         deposits.append({"id": "demo-" + now.strftime("%Y%m%d%H%M%S%f"),
-                         "posted": timezone.localdate(now).isoformat(), "amount": remaining})
+                         "posted": timezone.localdate(now).isoformat(), "posted_at": now.isoformat(), "amount": remaining})
     response = JsonResponse({"loan_id": pk, "complete": True, "account": old.account,
                              "checked_at": now.isoformat(), "charges": charges, "deposits": deposits})
     response["Content-Disposition"] = 'attachment; filename="demo-statement.json"'

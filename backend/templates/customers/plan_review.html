@@ -2,6 +2,8 @@
 {% load static %}
 {% block title %}변제계획 검토 | 채권 관리 시스템{% endblock %}
 {% block work %}
+<link rel="stylesheet" href="{% static 'css/ai-panel.css' %}">
+<script defer src="{% static 'js/ai-panel.js' %}"></script>
 <link rel="stylesheet" href="{% static 'css/desk-tools.css' %}?v=72">
 <style>
 .tools.review {max-width:1400px}
@@ -25,20 +27,29 @@
 <div class="review-grid">
 <section>
 <h2>원본 · {{ scan.filename }}</h2>
+{% if retired %}<p>교체된 원본입니다. 이전 검토 이력만 표시합니다.</p>{% else %}
 <p>등록 당시 사건번호 {{ scan.case_reference|default:"기록 없음" }} · <a href="{% url 'case_scan' loan.pk scan.pk %}?view=1" target="_blank" rel="noopener">원본 크게 보기 ↗</a></p>
-<iframe title="변제계획서 원본" src="{% url 'case_scan' loan.pk scan.pk %}?view=1"></iframe>
+<iframe title="변제계획서 원본" src="{% url 'case_scan' loan.pk scan.pk %}?view=1"></iframe>{% endif %}
 </section>
 <section>
-<h2>인식 결과 및 검토</h2>
+{% if not retired %}
+{% include "customers/ai_panel.html" with review=True %}
+<h2>검토값 · 직접 수정 가능</h2>
 <div class="readout">최초 분석 · {{ scan.status }}<br>
 {% if scan.plan %}{% include "customers/plan_values.html" with plan=scan.plan %}{% else %}원본을 확인해 직접 입력하세요.{% endif %}</div>
 <p>검토 이력이 있으면 마지막 기록을 불러옵니다. 승인 시 현재 적용값을 교체하며 대출잔액과 입금내역은 유지됩니다.</p>
 <form method="post">
 {% csrf_token %}<input type="hidden" name="version" value="{{ version }}">
-{{ form.as_p }}
+{{ form.non_field_errors }}
+{% for field in form %}
+{% if field.name == "monthly" %}<h3>전체 변제계획</h3><p>기간과 횟수를 각각 대조하세요. 기간이 없다면 횟수로 추정하지 마세요.</p>{% endif %}
+{% if field.name == "company" %}<h3>당사 배정 내역 · 선택</h3><p>전체 변제금과 구분해 입력하세요. 원금과 이자는 자료에 없으면 비워 두세요.</p>{% endif %}
+{% if field.name == "comment" %}<h3>원본 대조</h3>{% endif %}
+{{ field.errors }}<p>{{ field.label_tag }} {{ field }}</p>
+{% endfor %}
 {% if user.is_superuser %}<button name="action" value="approved">승인 및 채권 반영</button>
 {% else %}<button name="action" value="pending">승인 요청</button>{% endif %}
-</form>
+</form>{% endif %}
 {% if user.is_superuser %}
 {% if pending or active %}
 <hr>

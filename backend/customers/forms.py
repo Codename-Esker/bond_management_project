@@ -77,14 +77,14 @@ class CaptureForm(forms.Form):
 
 
 class ScanForm(forms.Form):
-    scan = forms.FileField(label="스캔 파일", widget=forms.ClearableFileInput(attrs={"accept": ".pdf,.png,.jpg,.jpeg"}))
+    scan = forms.FileField(label="PDF 또는 이미지", widget=forms.ClearableFileInput(attrs={"accept": ".pdf,.png,.jpg,.jpeg,.webp"}))
 
     def clean_scan(self):
         file = self.cleaned_data["scan"]
         if file.size > 10 * 1024 * 1024:
             raise forms.ValidationError("10MB 이하 파일을 선택하세요.")
-        head = file.read(8)
+        head = file.read(12)
         file.seek(0)
-        if not head.startswith((b"%PDF-", b"\xff\xd8\xff", b"\x89PNG\r\n\x1a\n")):
-            raise forms.ValidationError("PDF, JPG 또는 PNG 파일을 선택하세요.")
+        if not (head.startswith(b"RIFF") and head[8:] == b"WEBP") and not head.startswith((b"%PDF-", b"\xff\xd8\xff", b"\x89PNG\r\n\x1a\n")):
+            raise forms.ValidationError("PDF, JPG, PNG 또는 WEBP 파일을 선택하세요.")
         return file

@@ -1,6 +1,10 @@
 {% extends "base.html" %}
+{% load static %}
 {% block content %}
-<header><strong><span class="mark small" aria-hidden="true"><i></i><i></i><i></i></span> 채권 관리 시스템</strong>
+<link rel="stylesheet" href="{% static 'css/work-buttons.css' %}">
+<header style="flex-wrap:wrap"><strong><span class="mark small" aria-hidden="true"><i></i><i></i><i></i></span> 채권 관리 시스템</strong>
+  <a href="{% url 'manual' %}" target="_blank" rel="noopener" style="color:inherit;white-space:nowrap">업무 매뉴얼 ↗</a>
+  <a href="{% url 'promise_board' %}" style="color:inherit;white-space:nowrap">납입 약속 관리</a>
   <a href="{% url 'workspace' %}" style="color:inherit">채권 조회</a><span>{% if user.is_superuser %}관리자{% else %}근무자{% endif %}</span><form method="post" action="{% url 'logout' %}">{% csrf_token %}<button>로그아웃</button></form>
 </header>
 <main class="work">

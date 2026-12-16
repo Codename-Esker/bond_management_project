@@ -13,6 +13,7 @@
 <section>
 <h2>현재 자료 · {{ account|default:"계좌 미연결" }}</h2>
 {% if old %}<p>{{ old.checked|date:"Y.m.d H:i:s" }} 기준 · 약정 {{ old.charges }}건 · 누적 입금 {{ old.count }}건 · {{ old.amount|floatformat:"0g" }}원</p>{% endif %}
+<p>당일 약속은 입금 시각(posted_at)이 있어야 등록 전후를 구분할 수 있습니다.</p>
 {% if account == "DEMO-VA-001" and loan.customer.member_number == "DEMO-BANK" %}
 <p><a href="{% url 'demo_file' loan.pk %}">입금테스트용 JSON 내려받기</a> · 미납액이 있을 때만 모의 입금 한 건을 추가합니다.</p>
 {% endif %}
@@ -29,8 +30,16 @@
 <div>반영 후 예상 상태<b>{{ stage }}{% if days != None %} · {{ days }}일{% endif %}</b></div>
 </div>
 <div class="scroll"><table><thead><tr><th>입금일</th><th>거래번호</th><th>금액</th></tr></thead>
-<tbody>{% for entry in new %}<tr><td>{{ entry.posted }}</td><td>{{ entry.id }}</td><td>{{ entry.amount|floatformat:"0g" }}원</td></tr>
+<tbody>{% for entry in new %}<tr><td>{{ entry.posted_at|default:entry.posted }}</td><td>{{ entry.id }}</td><td>{{ entry.amount|floatformat:"0g" }}원</td></tr>
 {% empty %}<tr><td colspan="3">신규 거래가 없습니다. 확인 시각과 약정 변경 여부를 확인하세요.</td></tr>{% endfor %}</tbody></table></div>
+{% if promise_changes %}
+<h3>납입 약속 판정 미리보기</h3>
+{% for item,before,after in promise_changes %}
+<p>약속 #{{ item.pk }} · {{ item.promise_date|date:"Y.m.d" }} · {{ item.promise_amount|floatformat:"0g" }}원
+<br>{{ before.state }} → <b>{{ after.state }}</b>
+{% if after.uncertain %} · {{ after.note }}{% else %} · 기한 내 입금 {{ after.paid|floatformat:"0g" }}원{% endif %}</p>
+{% endfor %}
+{% endif %}
 <details><summary>반영할 전체 약정 확인</summary>
 {% for item in charges %}<p>{{ item.due }} · {{ item.id }} · {{ item.amount|floatformat:"0g" }}원</p>{% endfor %}</details>
 <p>저장하면 연체 상태와 회수 통계에 반영됩니다. 대출잔액은 그대로 유지됩니다.</p>

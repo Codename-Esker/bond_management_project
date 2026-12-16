@@ -36,6 +36,11 @@ def normalize(data):
             if key == "deposits" and day > end:
                 raise ValueError("확인 시점 이후의 입금입니다.")
             unique[ref] = {"id": ref, day_key: day.isoformat(), "amount": amount}
+            if key == "deposits" and "posted_at" in row:
+                moment = datetime.fromisoformat(row["posted_at"])
+                if timezone.is_naive(moment) or timezone.localdate(moment) != day or moment > stamp:
+                    raise ValueError("입금 시각의 시간대, 한국 기준 입금일과 자료 확인 시각을 확인하세요.")
+                unique[ref]["posted_at"] = timezone.localtime(moment).isoformat()
             if key == "charges" and ("principal" in row or "interest" in row):
                 parts = (row.get("principal"), row.get("interest"))
                 if any(type(value) is not int or value < 0 for value in parts) or sum(parts) != amount:
@@ -61,6 +66,10 @@ def prepare_statement(loan, data, previous):
     for row in items["deposits"]:
         prior = old.get(row["id"])
         if prior and prior["posted"] == row["posted"]:
+            if "posted_at" in prior:
+                if row.get("posted_at", prior["posted_at"]) != prior["posted_at"]:
+                    raise ValueError("기존 확정 입금 시각은 변경할 수 없습니다.")
+                row["posted_at"] = prior["posted_at"]
             if "owners" in prior:
                 row["owners"] = prior["owners"]
         else:

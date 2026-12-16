@@ -1,0 +1,33 @@
+.pb {font-size:15px;font-variant-numeric:tabular-nums;line-height:1.5}
+.pb-head,.pb-summary,.pb-head form,.pb-pages {display:flex;align-items:center;flex-wrap:wrap;gap:12px}
+.pb-head {justify-content:space-between;margin:6px 0 22px}
+.pb .pb-head h1 {border:0;font-size:29px;padding:0}
+.pb-head select {font:inherit;color:inherit;background:#fffdf9;border:1px solid var(--line);border-radius:6px;margin-left:6px;padding:.55em;max-width:50vw}
+.pb-tabs {display:flex;gap:7px;overflow-x:auto;padding:2px 0 7px}
+.pb-tabs a,.pb-action {border-radius:7px;font-weight:600;text-decoration:none;white-space:nowrap}
+.pb-tabs a {padding:11px 14px;border:1px solid #d4c4b4;background:#fffcf8}
+.pb-tabs b {margin-left:6px;font-size:17px}
+.pb-tabs a[aria-current],.pb a.pb-action {background:var(--brown);border-color:var(--brown);color:white}
+.pb a:hover {text-decoration:underline}
+.pb-note,.pb small {color:#705c4e;font-size:13px}
+.pb-note {margin:4px 0 16px}
+.pb-summary {margin:26px 0 10px}
+.pb-summary h2 {font-size:20px}
+.pb-summary span:last-child {margin-left:auto}
+.pb-table {overflow:auto;background:#fffdf9;border:1px solid #d9cbbc;border-radius:10px;margin-bottom:10px}
+.pb table {border-collapse:collapse;width:100%;text-align:left;white-space:nowrap;font-size:14px}
+.pb th,.pb td {padding:14px 12px}
+.pb th {background:#eee4d8;font-size:13px}
+.pb td {border-top:1px solid #ece2d8}
+.pb tbody tr:hover {background:#faf3e8}
+.pb .num {text-align:right}
+.pb small {display:block;margin-top:4px}
+.pb .reason {max-width:138px;white-space:normal;word-break:keep-all}
+.pb-badge {display:inline-block;font-size:13px;font-weight:700;padding:3px 9px;border-radius:5px;background:#e6eef6;color:#26496d}
+.pb-badge.partial,.pb-badge.check {background:#fff0cc;color:#824905}
+.pb-badge.missed {background:#fce4dd;color:#902e1b}
+.pb-badge.done {background:#dff0e4;color:#145d37}
+.pb-action {display:inline-block;padding:8px 11px}
+.pb td.pb-empty {text-align:center;padding:48px 8px;white-space:normal}
+.pb-pages {justify-content:center}
+@media(max-width:650px){.pb-summary span:last-child{width:100%}.pb-head{margin-top:12px}.pb{font-size:14px}}

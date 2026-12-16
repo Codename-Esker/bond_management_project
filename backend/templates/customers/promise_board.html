@@ -1,0 +1,55 @@
+{% extends "customers/work_base.html" %}
+{% load static %}
+{% block title %}납입 약속 관리 | 채권 관리 시스템{% endblock %}
+{% block work %}
+<link rel="stylesheet" href="{% static 'css/promise-board.css' %}">
+<section class="pb">
+  <div class="pb-head">
+    <div><small>{{ today|date:"Y.m.d" }} 기준 · {% if user.is_superuser %}관리자{% else %}내 담당 채권{% endif %}</small><h1>납입 약속 관리</h1></div>
+    <form method="get">
+      <input type="hidden" name="tab" value="{{ tab }}">
+      <label>담당 범위
+        <select name="owner"><option value="">{% if user.is_superuser %}전체 담당자{% else %}정담당 + 부담당{% endif %}</option>
+        {% for key,name in choices %}<option value="{{ key }}" {% if owner == key %}selected{% endif %}>{{ name }}</option>{% endfor %}
+        </select>
+      </label>
+      <button>조회</button>
+    </form>
+  </div>
+  <nav class="pb-tabs" aria-label="납입 약속 필터">
+    {% for key,label,count in tabs %}
+      <a href="?tab={{ key }}&amp;owner={{ owner }}" {% if key == tab %}aria-current="page"{% endif %}>{{ label }} <b>{{ count }}</b></a>
+    {% endfor %}
+  </nav>
+  <p class="pb-note">오늘 할 일은 오늘까지 이행되지 않은 약속과 확인이 필요한 건입니다. 오늘 약속과 확인 필요에 함께 해당해도 한 번만 셉니다.</p>
+  <div class="pb-summary"><h2>{{ title }}</h2><span>고객 {{ people }}명 · 약속 {{ page.paginator.count }}건</span><span>약속금액 합계 <b>{{ total|floatformat:"0g" }}원</b></span></div>
+  <div class="pb-table" tabindex="0" role="region" aria-label="약속일별 고객 목록">
+    <table>
+      <thead><tr><th>약속일</th><th>고객 · 회원번호</th><th>채권</th><th>이행 상태</th><th class="num">약속금액</th><th class="num">기한 내 입금</th><th class="num">부족액</th><th>입금자료 기준</th><th>담당자</th><th>업무</th></tr></thead>
+      <tbody>{% for p in page %}
+        {% with loan=p.loan info=p.progress %}
+        <tr>
+          <td>{{ p.promise_date|date:"Y.m.d" }}{% if not p.days %}<small>오늘</small>{% elif p.days > 0 and info.state != "약속이행" %}<small>{{ p.days }}일 경과</small>{% endif %}</td>
+          <td><strong>{{ loan.customer.name }}</strong><small>{{ loan.customer.member_number }}</small></td>
+          <td>{{ loan.name }}<small>약속 #{{ p.pk }} · {{ p.created_at|date:"m.d H:i" }} 등록</small></td>
+          <td><span class="pb-badge {{ p.tone }}">{{ info.state }}</span>{% if info.note %}<small class="reason">{{ info.note }}</small>{% endif %}</td>
+          <td class="num">{{ p.promise_amount|floatformat:"0g" }}원</td>
+          {% if info.uncertain or not info.checked %}<td class="num">—</td><td class="num">—</td>{% else %}
+          <td class="num">{{ info.paid|floatformat:"0g" }}원</td><td class="num">{{ info.remaining|floatformat:"0g" }}원</td>{% endif %}
+          <td>{{ info.checked|date:"Y.m.d"|default:"미등록" }}<small>{{ info.checked|date:"H:i" }}</small></td>
+          <td>정 · {% firstof loan.primary_owner.get_full_name loan.primary_owner.username "미배정" %}<small>부 · {% firstof loan.secondary_owner.get_full_name loan.secondary_owner.username "미배정" %}</small></td>
+          <td><a class="pb-action" href="{% url 'loan_detail' loan.pk %}#calls">상담하기</a>
+          {% if user.is_superuser and info.note %}<small><a href="{% url 'bank_import' loan.pk %}">입금자료 확인</a></small>{% endif %}</td>
+        </tr>
+        {% endwith %}
+      {% empty %}<tr><td colspan="10" class="pb-empty">이 조건에 해당하는 약속이 없습니다. <a href="?tab=all&amp;owner={{ owner }}">전체 약속 보기</a></td></tr>{% endfor %}</tbody>
+    </table>
+  </div>
+  <p class="pb-note">부족액은 약속일까지의 입금 기준입니다. 입금자료가 없거나 판정이 불확실하면 금액을 — 로 표시합니다.</p>
+  {% if page.has_other_pages %}<nav class="pb-pages" aria-label="페이지 이동">
+    {% if page.has_previous %}<a href="?tab={{ tab }}&amp;owner={{ owner }}&amp;page={{ page.previous_page_number }}">이전</a>{% endif %}
+    {{ page.number }} / {{ page.paginator.num_pages }}
+    {% if page.has_next %}<a href="?tab={{ tab }}&amp;owner={{ owner }}&amp;page={{ page.next_page_number }}">다음</a>{% endif %}
+  </nav>{% endif %}
+</section>
+{% endblock %}

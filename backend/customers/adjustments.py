@@ -1,3 +1,4 @@
+import subprocess
 from io import BytesIO
 from pathlib import Path
 
@@ -7,15 +8,20 @@ from django.db import transaction
 from django.db.models import OuterRef, Subquery
 from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
+from PIL import Image
 from django.views.decorators.cache import never_cache
 from django.views.decorators.clickjacking import xframe_options_sameorigin
 from django.views.decorators.http import require_GET, require_POST
 
 from .access import assigned_loans
-from .forms import CaptureForm, Consultation, ScanForm
+from .forms import Consultation, ScanForm
 from .models import Adjustment, CaseScan, PlanReview
-from .serializers import CaptureSerializer, ConsultationSerializer, ScanSerializer
-from .plan_reader import extract_plan
+from .serializers import ConsultationSerializer, ScanSerializer
+from .plan_reader import read_document
+from .case_summary import summarize
+from .auto_compare import check_upload, MATCH
+from .recovery_ocr import retry_if_incomplete, period_line, repair_period
 
 
 def case_loan(request, pk, kind):
@@ -31,21 +37,21 @@ def case_page(request, pk, kind):
     return render_case(request, case_loan(request, pk, kind), kind)
 
 
-def render_case(request, loan, kind, *, consultation=None, capture=None, scan=None):
+def render_case(request, loan, kind, *, consultation=None, scan=None):
     case = Adjustment.objects.filter(loan=loan, kind=kind).first()
     consultation = consultation or Consultation(instance=case)
-    capture = capture or CaptureForm()
+    consultation.fields["reference"].required = True
+    consultation.fields["reference"].label = "접수번호" if kind == "recovery" else "사건번호"
     scan = scan or ScanForm()
     latest = PlanReview.objects.filter(scan_id=OuterRef("pk"))
-    files = case.scans.filter(is_capture=False).defer("original").annotate(
+    files = case.scans.exclude(original=b"").defer("original").annotate(
         review_state=Subquery(latest.values("state")[:1]),
         review_id=Subquery(latest.values("pk")[:1]),
-    ).order_by("-pk") if case else []
+    ).order_by("-pk")[:1] if case else []
     return render(request, "customers/adjustment.html", {
         "loan": loan, "case": case, "types": Adjustment.TYPES, "kind": kind, "title": dict(Adjustment.TYPES)[kind],
-        "consultation": consultation, "capture": capture, "scan": scan,
+        "consultation": consultation, "scan": scan,
         "events": case.events.order_by("-event_date", "-pk") if case else [],
-        "captures": case.scans.filter(is_capture=True).defer("original").order_by("-pk") if case else [],
         "files": files,
     })
 
@@ -56,7 +62,9 @@ def render_case(request, loan, kind, *, consultation=None, capture=None, scan=No
 def save_reference(request, pk, kind):
     loan = case_loan(request, pk, kind)
     serializer = ConsultationSerializer(data=request.POST)
-    if not serializer.is_valid():
+    if not serializer.is_valid() or not serializer.validated_data["reference"]:
+        if not serializer.form.errors:
+            serializer.form.add_error("reference", "번호를 입력해 주세요.")
         return render_case(request, loan, kind, consultation=serializer.form)
     with transaction.atomic():
         case, _ = Adjustment.objects.select_for_update().get_or_create(loan=loan, kind=kind)
@@ -65,6 +73,8 @@ def save_reference(request, pk, kind):
             if case.approved_review_id:
                 messages.error(request, "사건번호 변경 전 관리자가 기존 변제정보 승인을 취소해 주세요.")
                 return redirect("adjustment", pk=pk, kind=kind)
+            if reference:
+                case.events.create(event_date=timezone.localdate(), detail=f"번호 등록 · {reference}")
             case.reference = reference
             case.save(update_fields=["reference"])
     messages.success(request, "저장했습니다.")
@@ -75,19 +85,9 @@ def save_reference(request, pk, kind):
 @never_cache
 @require_POST
 def save_capture(request, pk, kind):
-    loan = case_loan(request, pk, kind)
-    serializer = CaptureSerializer(data=request.POST, context={"files": request.FILES})
-    if not serializer.is_valid():
-        return render_case(request, loan, kind, capture=serializer.form)
-    case, _ = Adjustment.objects.get_or_create(loan=loan, kind=kind)
-    image = serializer.validated_data["image"]
-    image.seek(0)
-    CaseScan.objects.create(
-        case=case, filename=Path(image.name).name[:255], original=image.read(),
-        status="조회 결과 캡처", is_capture=True, case_reference=case.reference,
-        receipt_date=serializer.validated_data["receipt_date"],
-    )
-    messages.success(request, "저장했습니다.")
+    # 이전 캡처 전용 경로에서는 중복 저장하지 않는다.
+    case_loan(request, pk, kind)
+    messages.info(request, "통합 파일 등록에서 이미지를 선택해 주세요.")
     return redirect("adjustment", pk=pk, kind=kind)
 
 
@@ -101,13 +101,80 @@ def save_scan(request, pk, kind):
         return render_case(request, loan, kind, scan=serializer.form)
     file = serializer.validated_data["scan"]
     data = file.read()
-    plan, status = {}, "원본 보관"
-    if kind == "rehab":
-        plan, status = extract_plan(data, data.startswith(b"%PDF-"))
-    case, _ = Adjustment.objects.get_or_create(loan=loan, kind=kind)
-    CaseScan.objects.create(case=case, case_reference=case.reference, filename=Path(file.name).name[:255], original=data, plan=plan, status=status)
-    messages.success(request, "저장했습니다.")
-    return redirect("adjustment", pk=pk, kind=kind)
+    target = redirect("adjustment", pk=pk, kind=kind)
+    case = Adjustment.objects.filter(loan=loan, kind=kind).first()
+    current = case.scans.exclude(original=b"").order_by("-pk").first() if case else None
+    previous_id = current.pk if current else None
+    reference = case.reference if case else ""
+    if request.POST.get("previous", "") != (str(previous_id) if current else ""):
+        messages.error(request, "파일이 변경되었습니다. 최신 내용을 확인한 뒤 다시 선택하세요.")
+        return target
+    if current and reference and current.case_reference and current.case_reference != reference:
+        if bytes(current.original) == data:
+            messages.error(request, "다른 번호로 등록한 파일입니다. 해당 사건의 원본을 선택하세요.")
+            return target
+    same = current is not None and bytes(current.original) == data and not current.is_capture
+    if same and current.status.startswith(MATCH):
+        messages.info(request, "이미 등록된 동일한 파일입니다. 중복 저장하지 않았습니다.")
+        return target
+    period_source = ""
+    try:
+        text = read_document(data, data.startswith(b"%PDF-"))
+        if kind == "recovery" and not data.startswith(b"%PDF-"):
+            period_line(text)
+            text = retry_if_incomplete(data, text)
+            text, period_source = repair_period(
+                data, text, request.POST.get("period", ""), request.POST.get("period_checked") == "on",
+            )
+        number, plan, status = summarize(text, kind)
+    except ValueError as error:
+        messages.error(request, f"{error} 등록하지 않았습니다.")
+        return target
+    except (OSError, subprocess.SubprocessError, TypeError, Image.DecompressionBombError):
+        messages.error(request, "등록 실패 · 파일 상태와 한국어 OCR 설치를 확인하세요.")
+        return target
+    if number and reference and number != "".join(reference.split()):
+        messages.error(request, "등록 번호와 다른 문서입니다. 기존 정보를 유지합니다.")
+        return target
+    matched, reason = check_upload(text, kind, number, plan, status)
+    if period_source:
+        reason = f"{reason} · 상환기간 {period_source}"
+    if not matched and current:
+        messages.warning(request, f"교체 보류 · {file.name} · {reason} / 기존 파일과 승인값을 유지했습니다.")
+        return target
+
+    # 모델 추론 중에는 DB 잠금을 잡지 않는다. 저장 직전에 권한·사건·파일을 재확인한다.
+    with transaction.atomic():
+        loan = case_loan(request, pk, kind)
+        locked, _ = Adjustment.objects.select_for_update().get_or_create(loan=loan, kind=kind)
+        previous = locked.scans.exclude(original=b"")
+        latest = previous.order_by("-pk").values_list("pk", flat=True).first()
+        if (latest != previous_id or locked.reference != reference
+                or (case and locked.pk != case.pk)):
+            messages.error(request, "분석 중 등록 내용이 변경되어 저장하지 않았습니다.")
+            return target
+        if matched and not locked.reference:
+            locked.reference = number
+            locked.save(update_fields=["reference"])
+        if same:
+            current.status, current.plan, current.case_reference = reason, plan, number
+            current.save(update_fields=["status", "plan", "case_reference"])
+            messages.success(request, "동일 원본 재비교 완료 · 중복 저장하지 않았습니다.")
+            return target
+        if matched:
+            previous.filter(reviews__isnull=True).delete()
+            previous.update(original=b"", status="원본 교체됨")
+            if current:
+                messages.success(request, f"교체 완료 · {current.filename} → {file.name} / {reason}")
+            else:
+                messages.success(request, f"{reason} · 등록했습니다. 원본을 확인하세요.")
+        else:
+            reason = "담당자 확인 필요 · " + reason
+            messages.warning(request, reason + " · 최초 원본과 인식 후보만 보관했습니다.")
+        locked.scans.create(case_reference=number, filename=Path(file.name).name[:255],
+                            original=data, plan=plan, status=reason[:150])
+    return target
+
 
 
 @login_required
@@ -115,7 +182,7 @@ def save_scan(request, pk, kind):
 @xframe_options_sameorigin
 def download(request, pk, doc):
     loan = get_object_or_404(assigned_loans(request.user), pk=pk)
-    scan = get_object_or_404(CaseScan, case__loan=loan, pk=doc)
+    scan = get_object_or_404(CaseScan.objects.exclude(original=b""), case__loan=loan, pk=doc)
     data = bytes(scan.original)
     mime = "application/octet-stream"
     if data.startswith(b"%PDF-"):

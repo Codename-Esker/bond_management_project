@@ -1,0 +1,7 @@
+/models/
+/data/
+*.gguf
+*.safetensors
+*.log
+
+/.venv312/

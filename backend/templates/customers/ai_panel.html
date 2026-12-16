@@ -1,0 +1,16 @@
+{% load static %}
+<div class="ai-panel" data-url="{% url 'analyze_scan' loan.pk scan.pk %}" data-reference="{{ case.reference }}" data-rehab="{{ review|yesno:'1,0' }}">
+  {% csrf_token %}
+  <h3>문서 분석 · 가상 자료 전용</h3>
+  <button type="button" data-mode="extract">등록 원문 추출</button>
+  <label><input type="checkbox" name="force"> PDF 전체 OCR</label>
+  <textarea rows="6" name="text" maxlength="30000" aria-label="추출문" placeholder="추출한 내용을 원본과 대조하고 수정하세요."></textarea>
+  <div class="ai-fields">
+    <label>당사명 <input name="company" maxlength="120" placeholder="배정표 분석 시 입력"></label>
+    <label>채권번호 <input name="number" maxlength="40" placeholder="복수 채권 구분"></label>
+  </div>
+  <button type="button" data-mode="rules">규칙 분석</button>
+  <button type="button" data-mode="ai">AI 비교 분석</button>
+  <div class="ai-output" role="status">당사명을 비우면 문서 전체를 분석합니다.</div>
+  {% if review %}<button type="button" data-copy hidden>일치한 값을 빈칸에 채우기</button>{% endif %}
+</div>
