@@ -5,6 +5,7 @@
 <link rel="stylesheet" href="{% static 'css/ai-panel.css' %}">
 <script defer src="{% static 'js/ai-panel.js' %}"></script>
 <link rel="stylesheet" href="{% static 'css/adjustment.css' %}?v=revision25">
+<script defer src="{% static 'js/background.js' %}"></script>
 <div class="adjustment">
 <a href="{% url 'loan_detail' loan.pk %}">← 채권 상세</a>
 <h1>채무재조정</h1><p>{{ loan.customer.name }} · {{ loan.customer.member_number }} · {{ loan.name }}</p>
@@ -53,6 +54,14 @@
 {% for key,value in doc.plan.summary.items %}<dt>{{ key }}</dt><dd>{{ value }}</dd>{% endfor %}
 </dl>
 {% if kind == "rehab" %}<p>{% include "customers/plan_values.html" with plan=doc.plan %}</p>{% endif %}
+{% endif %}
+{% if not doc.is_capture %}
+<div class="bg-check" data-background-url="{% url 'background_scan' loan.pk doc.pk %}">
+  {% csrf_token %}
+  <button type="button" disabled>원본 백그라운드 분석</button>
+  <small>결과는 완료 후 15분간 표시됩니다.</small>
+  <p role="status" aria-live="polite">작업 조회 중…</p>
+</div>
 {% endif %}
 {% if case.approved_review %}<p><b>현재 승인값</b> · {% include "customers/plan_values.html" with plan=case.approved_review.plan %}</p>{% endif %}
 <a href="{% url 'case_scan' loan.pk doc.pk %}?view=1" target="_blank" rel="noopener">원본 보기</a>

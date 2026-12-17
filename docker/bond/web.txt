@@ -7,3 +7,5 @@ six==1.17.0
 sqlparse==0.6.1
 djangorestframework==3.16.1
 psycopg[binary]==3.2.10
+celery[redis]==5.5.3
+redis==5.2.1

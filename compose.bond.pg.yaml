@@ -22,5 +22,41 @@ services:
       db:
         condition: service_healthy
     command: ["sh", "-ec", "python manage.py migrate --check && exec python manage.py runserver 0.0.0.0:8010 --noreload"]
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 4s
+      retries: 10
+  worker:
+    build:
+      context: ./docker/bond
+      target: web
+    user: "${BOND_UID:-1000}:${BOND_GID:-1000}"
+    environment:
+      DJANGO_SECRET_KEY: "${DJANGO_SECRET_KEY:?Load .env.local}"
+      DJANGO_DEBUG: "1"
+      TZ: Asia/Seoul
+      BOND_IN_COMPOSE: "1"
+      BOND_DB: postgres
+      BOND_PG_PASSWORD: "${BOND_PG_PASSWORD:?Run pg-init}"
+    volumes:
+      - ./backend:/project/backend:ro
+    command: ["python", "-m", "celery", "-A", "config.celery:app", "worker", "--loglevel=INFO", "--concurrency=1", "--hostname=bond@%h"]
+    depends_on:
+      redis:
+        condition: service_healthy
+      db:
+        condition: service_healthy
+      ai:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "python -m celery -A config.celery:app inspect ping -d bond@$$HOSTNAME -t 4 | grep -q pong"]
+      interval: 30s
+      timeout: 12s
+      start_period: 20s
+      retries: 4
 volumes:
   bond_pg16:

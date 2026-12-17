@@ -81,3 +81,7 @@ class ScanAnalysisSerializer(serializers.Serializer):
             if data["mode"] == "ai" and len(data["text"]) > 4000:
                 raise serializers.ValidationError("AI 비교는 4,000자 이내입니다.")
         return data
+
+
+class BackgroundScanSerializer(serializers.Serializer):
+    action = serializers.ChoiceField(choices=["compare_original"])

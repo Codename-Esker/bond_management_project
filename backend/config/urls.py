@@ -14,8 +14,10 @@ from customers.record_actions import record_action
 from customers.collection_log import collection_log
 from customers.promise_board import promise_board
 from customers.manual import manual
+from customers.background import background_scan
 
 urlpatterns = [
+    path("api/loans/<int:pk>/scans/<int:doc>/background/", background_scan, name="background_scan"),
     path("work/manual/", manual, name="manual"),
     path("work/promises/", promise_board, name="promise_board"),
     path("api/loans/<int:pk>/scans/<int:doc>/analyze/", analyze_scan, name="analyze_scan"),

@@ -13,6 +13,10 @@ source docker/bond/postgres.sh
 if [[ -f "$pg_file" ]]; then use_postgres; fi
 case "${1:-}" in
   pg-init) init_postgres ;;
+  queue-check)
+    "${base[@]}" exec -T redis redis-cli ping
+    "${base[@]}" exec -T worker python -m celery -A config.celery:app inspect ping -t 5
+    ;;
   db-info)
     "${base[@]}" exec -T web python manage.py shell -c '
 from django.db import connection
@@ -62,12 +66,14 @@ print(torch.cuda.get_device_name(0))'
   ps|down) "${base[@]}" "$1" ;;
   logs) "${base[@]}" logs --tail=50 ;;
   jobs|watch)
+    services=(web ai)
+    if [[ -f "$pg_file" ]]; then services+=(worker); fi
     options=(--no-color --tail=500)
     if [[ "$1" == watch ]]; then
       echo "새 업무 로그를 기다립니다. 종료는 Ctrl+C"
       options=(--no-color --follow --tail=0)
     fi
-    "${base[@]}" logs "${options[@]}" web ai | sed -u -n '/job_id=/p'
+    "${base[@]}" logs "${options[@]}" "${services[@]}" | sed -u -n '/job_id=/p'
     ;;
   qwen)
     "${base[@]}" exec -T web python manage.py shell -c '
@@ -82,5 +88,5 @@ print("Qwen 추천 성공", result["results"][0]["id"], "· 예상 항목 M09")'
   backup)
     if [[ -f "$pg_file" ]]; then postgres_backup; else sqlite_backup; fi
     ;;
-  *) echo 'bash bond-docker.sh pg-init | db-info | gpu | cpu | ps | logs | jobs | watch | qwen | test | backup | down'; exit 1 ;;
+  *) echo 'bash bond-docker.sh pg-init | queue-check | db-info | gpu | cpu | ps | logs | jobs | watch | qwen | test | backup | down'; exit 1 ;;
 esac
