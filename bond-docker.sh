@@ -50,6 +50,14 @@ print(torch.cuda.get_device_name(0))'
     ;;
   ps|down) "${base[@]}" "$1" ;;
   logs) "${base[@]}" logs --tail=50 ;;
+  jobs|watch)
+    options=(--no-color --tail=500)
+    if [[ "$1" == watch ]]; then
+      echo "새 업무 로그를 기다립니다. 종료는 Ctrl+C"
+      options=(--no-color --follow --tail=0)
+    fi
+    "${base[@]}" logs "${options[@]}" web ai | sed -u -n '/job_id=/p'
+    ;;
   qwen)
     "${base[@]}" exec -T web python manage.py shell -c '
 from customers.ai_client import call_ai
@@ -61,5 +69,5 @@ print("Qwen 추천 성공", result["results"][0]["id"], "· 예상 항목 M09")'
     "${base[@]}" exec -T web python manage.py test
     "${base[@]}" exec -T ai python -m unittest discover -s tests ;;
   backup) python3 docker/bond/backup.py ;;
-  *) echo 'bash bond-docker.sh gpu | cpu | ps | logs | qwen | test | backup | down'; exit 1 ;;
+  *) echo 'bash bond-docker.sh gpu | cpu | ps | logs | jobs | watch | qwen | test | backup | down'; exit 1 ;;
 esac

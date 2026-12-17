@@ -135,3 +135,13 @@ STATICFILES_DIRS = [BASE_DIR / "static"]
 LOGIN_URL = "login"
 LOGIN_REDIRECT_URL = "workspace"
 LOGOUT_REDIRECT_URL = "login"
+
+
+# Docker 표준 오류 스트림에서 AI 업무 로그를 조회합니다.
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "formatters": {"job": {"format": "%(asctime)s %(levelname)s %(name)s %(message)s"}},
+    "handlers": {"console": {"class": "logging.StreamHandler", "formatter": "job"}},
+    "loggers": {"bond.web": {"handlers": ["console"], "level": "INFO", "propagate": False}},
+}

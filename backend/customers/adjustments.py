@@ -1,4 +1,5 @@
 import subprocess
+from time import perf_counter
 from io import BytesIO
 from pathlib import Path
 
@@ -17,7 +18,8 @@ from django.views.decorators.http import require_GET, require_POST
 from .access import assigned_loans
 from .forms import Consultation, ScanForm
 from .models import Adjustment, CaseScan, PlanReview
-from .serializers import ConsultationSerializer, ScanSerializer
+from .job_log import job_id, log, trace_job
+from .serializers import CaptureSerializer, ConsultationSerializer, ScanSerializer
 from .plan_reader import read_document
 from .case_summary import summarize
 from .auto_compare import check_upload, MATCH
@@ -87,17 +89,23 @@ def save_reference(request, pk, kind):
 def save_capture(request, pk, kind):
     # 이전 캡처 전용 경로에서는 중복 저장하지 않는다.
     case_loan(request, pk, kind)
-    messages.info(request, "통합 파일 등록에서 이미지를 선택해 주세요.")
+    serializer = CaptureSerializer(data=request.POST, context={"files": request.FILES})
+    if serializer.is_valid():
+        messages.info(request, "통합 파일 등록에서 이미지를 선택해 주세요.")
+    else:
+        messages.warning(request, "이미지와 접수일을 확인하고 통합 파일 등록을 이용해 주세요.")
     return redirect("adjustment", pk=pk, kind=kind)
 
 
 @login_required
 @never_cache
 @require_POST
+@trace_job
 def save_scan(request, pk, kind):
     loan = case_loan(request, pk, kind)
     serializer = ScanSerializer(data=request.POST, context={"files": request.FILES})
     if not serializer.is_valid():
+        log.warning("scan_rejected job_id=%s", job_id.get())
         return render_case(request, loan, kind, scan=serializer.form)
     file = serializer.validated_data["scan"]
     data = file.read()
@@ -117,6 +125,9 @@ def save_scan(request, pk, kind):
     if same and current.status.startswith(MATCH):
         messages.info(request, "이미 등록된 동일한 파일입니다. 중복 저장하지 않았습니다.")
         return target
+    key = job_id.get()
+    start = perf_counter()
+    log.info("document_read_start job_id=%s", key)
     period_source = ""
     try:
         text = read_document(data, data.startswith(b"%PDF-"))
@@ -127,10 +138,13 @@ def save_scan(request, pk, kind):
                 data, text, request.POST.get("period", ""), request.POST.get("period_checked") == "on",
             )
         number, plan, status = summarize(text, kind)
+        log.info("document_read_done job_id=%s duration_ms=%.1f", key, (perf_counter() - start) * 1000)
     except ValueError as error:
+        log.warning("document_rejected job_id=%s", key)
         messages.error(request, f"{error} 등록하지 않았습니다.")
         return target
     except (OSError, subprocess.SubprocessError, TypeError, Image.DecompressionBombError):
+        log.error("document_read_failed job_id=%s", key)
         messages.error(request, "등록 실패 · 파일 상태와 한국어 OCR 설치를 확인하세요.")
         return target
     if number and reference and number != "".join(reference.split()):
@@ -139,7 +153,9 @@ def save_scan(request, pk, kind):
     matched, reason = check_upload(text, kind, number, plan, status)
     if period_source:
         reason = f"{reason} · 상환기간 {period_source}"
+    log.info("document_check job_id=%s matched=%s", key, matched)
     if not matched and current:
+        log.warning("replacement_held job_id=%s", key)
         messages.warning(request, f"교체 보류 · {file.name} · {reason} / 기존 파일과 승인값을 유지했습니다.")
         return target
 
@@ -173,8 +189,8 @@ def save_scan(request, pk, kind):
             messages.warning(request, reason + " · 최초 원본과 인식 후보만 보관했습니다.")
         locked.scans.create(case_reference=number, filename=Path(file.name).name[:255],
                             original=data, plan=plan, status=reason[:150])
+    log.info("document_saved job_id=%s verified=%s", key, matched)
     return target
-
 
 
 @login_required

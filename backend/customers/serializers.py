@@ -1,3 +1,5 @@
+import re
+
 from rest_framework import serializers
 
 from .forms import CaptureForm, Consultation, CustomerForm, ScanForm, SearchForm
@@ -49,3 +51,33 @@ class OpenLoansSerializer(PortfolioSearchSerializer):
 class AssignLoansSerializer(OpenLoansSerializer):
     new_primary = serializers.CharField(default="", allow_blank=True, trim_whitespace=False)
     new_secondary = serializers.CharField(default="", allow_blank=True, trim_whitespace=False)
+
+
+class ManualSearchSerializer(serializers.Serializer):
+    question = serializers.CharField(max_length=300)
+    mode = serializers.ChoiceField(choices=["keyword", "ai"], default="keyword")
+
+    def validate_question(self, value):
+        if re.search(r"(?:[0-9][\s.()-]*){6,}|@|\d{4}\s*개회", value):
+            raise serializers.ValidationError("개인정보나 식별번호를 빼고 업무 절차만 질문하세요.")
+        return value
+
+
+class ScanAnalysisSerializer(serializers.Serializer):
+    mode = serializers.ChoiceField(choices=["extract", "rules", "ai"])
+    force = serializers.BooleanField(default=False)
+    text = serializers.CharField(default="", allow_blank=True, max_length=30000)
+    company = serializers.CharField(default="", allow_blank=True, max_length=120)
+    number = serializers.CharField(default="", allow_blank=True, max_length=40)
+
+    def validate(self, data):
+        if data["mode"] == "extract":
+            return data
+        if not data["text"]:
+            raise serializers.ValidationError("원문을 입력하세요.")
+        if not data["company"]:
+            if data["number"]:
+                raise serializers.ValidationError("채권번호와 함께 당사명을 입력하세요.")
+            if data["mode"] == "ai" and len(data["text"]) > 4000:
+                raise serializers.ValidationError("AI 비교는 4,000자 이내입니다.")
+        return data

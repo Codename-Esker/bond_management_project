@@ -5,6 +5,7 @@ services:
       target: web
     user: "${BOND_UID:-1000}:${BOND_GID:-1000}"
     environment:
+      TZ: Asia/Seoul
       DJANGO_SECRET_KEY: "${DJANGO_SECRET_KEY:?Load .env.local}"
       DJANGO_DEBUG: "1"
       DJANGO_ALLOWED_HOSTS: "127.0.0.1,localhost"
@@ -25,6 +26,7 @@ services:
       target: ai
     user: "${BOND_UID:-1000}:${BOND_GID:-1000}"
     environment:
+      TZ: Asia/Seoul
       HF_HUB_OFFLINE: "1"
       HF_HOME: /tmp/hf
     ports:

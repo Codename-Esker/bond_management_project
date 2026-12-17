@@ -13,8 +13,10 @@ from .document.extract import MAX_BYTES, extract
 from .model_loader import ModelError, model_loaded
 from .document.service import analyze_document
 from .manual.service import search_manual
+from .job_log import trace_request
 
 app = FastAPI(title="채권관리 업무 지원 · 실습")
+app.middleware("http")(trace_request)
 
 
 class Document(BaseModel):

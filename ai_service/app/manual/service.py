@@ -4,6 +4,7 @@ import re
 from pathlib import Path
 
 from ..model_loader import ModelError, infer
+from ..job_log import job_id, log
 
 
 GUIDES = json.loads(Path(__file__).with_name("guides.json").read_text(encoding="utf-8"))
@@ -59,6 +60,7 @@ def search_manual(question, ai=False):
                 mode = "no_match"
         except (ModelError, ValueError):
             mode = "fallback"
+            log.warning("manual_fallback job_id=%s", job_id.get())
     results = [{"id": g["id"], "source": "실습 매뉴얼 · " + g["title"],
                 "text": g["answer"] + " " + " ".join(g["steps"])} for g in matches]
     return {"status": "FOUND" if results else "NOT_FOUND", "results": results, "mode": mode}

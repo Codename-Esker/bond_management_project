@@ -2,6 +2,7 @@
 from pathlib import Path
 from threading import Lock
 from time import perf_counter
+from .job_log import job_id, log
 
 MODEL = "Qwen/Qwen3-4B-Instruct-2507"
 CACHE = Path(__file__).resolve().parents[1] / "models"
@@ -55,14 +56,20 @@ def infer(prompt):
     global _loaded
     with _lock:
         reused = model_loaded()
+        log.info("predict_start job_id=%s reused=%s", job_id.get(), reused)
         try:
             if not reused:
                 _loaded = load_model()
+                log.info("model_ready job_id=%s", job_id.get())
             answer, seconds = generate(*_loaded, prompt)
-        except ImportError as exc:
-            raise ModelError("GPU 패키지를 확인하세요. requirements-gpu.txt 설치가 필요합니다.") from exc
-        except OSError as exc:
-            raise ModelError("로컬 모델을 확인하세요. 서버 종료 후 python run_qwen.py를 실행하세요.") from exc
-        except RuntimeError as exc:
+        except (ModelError, ImportError, OSError, RuntimeError) as exc:
+            log.error("predict_error job_id=%s error_type=%s", job_id.get(), type(exc).__name__)
+            if isinstance(exc, ModelError):
+                raise
+            if isinstance(exc, ImportError):
+                raise ModelError("GPU 패키지를 확인하세요. requirements-gpu.txt 설치가 필요합니다.") from exc
+            if isinstance(exc, OSError):
+                raise ModelError("로컬 모델을 확인하세요. 서버 종료 후 python run_qwen.py를 실행하세요.") from exc
             raise ModelError("GPU 실행 실패. 가용 메모리와 CUDA 환경을 확인하세요.") from exc
+        log.info("predict_done job_id=%s inference_ms=%.1f", job_id.get(), seconds * 1000)
         return answer, seconds, reused
