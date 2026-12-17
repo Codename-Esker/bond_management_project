@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -eo pipefail
 cd "$(dirname "$0")"
-docker compose version >/dev/null
+docker compose version
 if [[ ! -f .env.local ]]; then echo '.env.local 파일을 확인하세요.'; exit 1; fi
 set -a
 source ./.env.local
@@ -9,13 +9,24 @@ set +a
 set -u
 export BOND_UID="$(id -u)" BOND_GID="$(id -g)"
 base=(docker compose -p bond_step29 -f compose.bond.yaml)
+source docker/bond/postgres.sh
+if [[ -f "$pg_file" ]]; then use_postgres; fi
 case "${1:-}" in
+  pg-init) init_postgres ;;
+  db-info)
+    "${base[@]}" exec -T web python manage.py shell -c '
+from django.db import connection
+from customers.models import Customer, Loan, CollectionEntry, CaseScan
+print("DB", connection.vendor)
+for table in (Customer, Loan, CollectionEntry, CaseScan):
+    print(table.__name__, table.objects.count())'
+    ;;
   gpu|cpu)
     stack=("${base[@]}")
-    for file in backend/db.sqlite3 backend/manage.py ai_service/app/manual/guides.json; do
+    for file in backend/manage.py ai_service/app/manual/guides.json; do
       [[ -s "$file" ]] || { echo "파일 확인 필요 $file"; exit 1; }
     done
-    [[ -w backend && -w backend/db.sqlite3 ]] || { echo 'DB 쓰기 권한을 확인하세요.'; exit 1; }
+    [[ -f "$pg_file" || ( -w backend && -s backend/db.sqlite3 && -w backend/db.sqlite3 ) ]] || { echo 'DB 쓰기 권한을 확인하세요.'; exit 1; }
     if [[ "$1" == gpu ]]; then
       [[ -d ai_service/models/models--Qwen--Qwen3-4B-Instruct-2507/snapshots ]] || {
         echo 'ai_service/models에서 Qwen 캐시를 찾지 못했습니다. 기본 기능은 bash bond-docker.sh cpu 로 실행하세요.'
@@ -24,8 +35,8 @@ case "${1:-}" in
       stack+=(-f compose.bond.gpu.yaml)
     fi
     "${stack[@]}" config --quiet
-    if [[ ! -f "$HOME/bond_backups/.step29-ready" ]]; then
-      python3 docker/bond/backup.py
+    if [[ ! -f "$pg_file" && ! -f "$HOME/bond_backups/.step29-ready" ]]; then
+      sqlite_backup
       touch "$HOME/bond_backups/.step29-ready"
     fi
     "${stack[@]}" up --build -d --wait
@@ -68,6 +79,8 @@ print("Qwen 추천 성공", result["results"][0]["id"], "· 예상 항목 M09")'
   test)
     "${base[@]}" exec -T web python manage.py test
     "${base[@]}" exec -T ai python -m unittest discover -s tests ;;
-  backup) python3 docker/bond/backup.py ;;
-  *) echo 'bash bond-docker.sh gpu | cpu | ps | logs | jobs | watch | qwen | test | backup | down'; exit 1 ;;
+  backup)
+    if [[ -f "$pg_file" ]]; then postgres_backup; else sqlite_backup; fi
+    ;;
+  *) echo 'bash bond-docker.sh pg-init | db-info | gpu | cpu | ps | logs | jobs | watch | qwen | test | backup | down'; exit 1 ;;
 esac

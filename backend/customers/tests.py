@@ -154,7 +154,7 @@ class WorkEndpointTests(TestCase):
         self.assertEqual(self.bank_preview({}).status_code, 403)
         self.assertEqual(self.client.get(reverse("demo_file", args=[self.loan.pk])).status_code, 403)
         self.assertFalse(self.loan.calls.exists())
-        self.customer.phone = "010-1234-1234;invalid"
+        self.customer.phone = "01012341234;x"
         self.customer.save()
         self.assertNotContains(self.client.get(detail), "tel:010")
         self.client.force_login(self.manager)

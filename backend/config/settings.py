@@ -90,6 +90,25 @@ DATABASES = {
 }
 
 
+# STEP 31 · 컨테이너에서 명시적으로 선택했을 때만 PostgreSQL을 사용합니다.
+if os.environ.get("BOND_DB") == "postgres":
+    DATABASES["default"] = {
+        "ENGINE": "django.db.backends.postgresql",
+        "NAME": os.environ.get("BOND_PG_NAME", "bond"),
+        "USER": os.environ.get("BOND_PG_USER", "bond_app"),
+        "PASSWORD": os.environ["BOND_PG_PASSWORD"],
+        "HOST": os.environ.get("BOND_PG_HOST", "db"),
+        "PORT": os.environ.get("BOND_PG_PORT", "5432"),
+    }
+    if os.environ.get("BOND_SNAPSHOT"):
+        DATABASES["source"] = {
+            "ENGINE": "django.db.backends.sqlite3",
+            "NAME": Path(os.environ["BOND_SNAPSHOT"]).as_uri() + "?mode=ro&immutable=1",
+        }
+elif (BASE_DIR.parent / ".env.bond-postgres").exists():
+    raise ImproperlyConfigured("PostgreSQL 전환 후에는 Docker의 web에서 관리 명령을 실행하세요.")
+
+
 # Password validation
 # https://docs.djangoproject.com/en/5.2/ref/settings/#auth-password-validators
 
