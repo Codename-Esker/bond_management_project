@@ -44,13 +44,35 @@ class PortfolioSearchSerializer(serializers.Serializer):
     secondary_owner = serializers.RegexField(r"\A(?:none|[0-9]{1,18})\Z", default="", allow_blank=True)
 
 
+def valid_id(value):
+    """DB 정수 범위 안의 양수만 허용하고 공백과 앞자리 0은 거절합니다."""
+    return bool(re.fullmatch(r"[1-9][0-9]{0,18}", value)) and int(value) < 2**63
+
+
 class OpenLoansSerializer(PortfolioSearchSerializer):
     loans = serializers.ListField(child=serializers.CharField(trim_whitespace=False), default=list)
+
+    def validate_loans(self, values):
+        # 하나라도 잘못된 번호가 섞이면 부분 처리하지 않습니다.
+        return {int(value) for value in values} if all(map(valid_id, values)) else set()
 
 
 class AssignLoansSerializer(OpenLoansSerializer):
     new_primary = serializers.CharField(default="", allow_blank=True, trim_whitespace=False)
     new_secondary = serializers.CharField(default="", allow_blank=True, trim_whitespace=False)
+
+    def validate(self, data):
+        changes = {}
+        for role in ("primary", "secondary"):
+            value = data[f"new_{role}"]
+            if not value:
+                continue
+            if value != "none" and not valid_id(value):
+                changes.clear()
+                break
+            changes[f"{role}_owner_id"] = None if value == "none" else int(value)
+        data["changes"] = changes
+        return data
 
 
 class ManualSearchSerializer(serializers.Serializer):

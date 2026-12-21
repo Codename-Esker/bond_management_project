@@ -10,8 +10,8 @@ from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET
 
+from .access import employees
 from .models import AccountStatement
-from .portfolio import employees
 
 
 class PeriodForm(forms.Form):
@@ -36,7 +36,10 @@ class PeriodForm(forms.Form):
 def ledger():
     names = {str(u.pk): u.get_full_name() or u.username for u in employees()}
     rows = []
-    statements = AccountStatement.objects.select_related("loan__customer").defer("charges")
+    statements = AccountStatement.objects.select_related("loan__customer").only(
+        "deposits", "loan__name", "loan__principal", "loan__customer__member_number",
+        "loan__customer__name",
+    )
     for statement in statements.iterator():
         for entry in statement.deposits:
             owners = entry.get("owners")

@@ -2,6 +2,8 @@
 
 관리자는 전체 채권에서 정·부담당자를 지정하고 당일 정상화 건수와 직원별 회수액을 확인합니다. 근무자는 배정된 채권을 검색해 문서 출력과 채무재조정 서류 관리를 진행합니다. 가상계좌와 신용보고서에는 모의 데이터를 사용합니다.
 
+[업무별 수정 위치와 STEP 33 복원 방법](docs/maintenance.md)
+
 ## 업무 흐름과 설계
 
 [STEP 12 프로젝트 소개와 흐름도 6종](docs/step12/README.md) · [입금 처리](docs/step12/02_payment_pipeline.svg) · [담당자별 업무](docs/step12/bond_workflow_diagram.svg)

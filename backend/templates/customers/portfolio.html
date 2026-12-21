@@ -49,18 +49,37 @@
 const allLoans = document.querySelector('#all');
 const rows = Array.from(document.querySelectorAll('input[name="loans"]'));
 const openDesk = document.querySelector('#open-desk');
-function selectionChanged() {
-  const selected = rows.filter(row => row.checked).length;
+const assign = document.querySelector('#assign');
+const counts = document.querySelector('#counts');
+let selected = 0;
+
+function updateSelection() {
   allLoans.checked = selected > 0 && selected === rows.length;
   allLoans.indeterminate = selected > 0 && selected < rows.length;
   openDesk.disabled = selected === 0;
-  const assign = document.querySelector('#assign');
-  if (assign) assign.disabled = !selected || !(assign.form.elements.new_primary.value || assign.form.elements.new_secondary.value);
-  document.querySelector('#counts').textContent = '선택 ' + selected + '건';
+  if (assign) {
+    const fields = assign.form.elements;
+    assign.disabled = !selected || !(fields.new_primary.value || fields.new_secondary.value);
+  }
+  counts.textContent = '선택 ' + selected + '건';
 }
-allLoans.addEventListener('change', () => rows.forEach(row => { row.checked = allLoans.checked; }));
-openDesk.form.addEventListener('change', selectionChanged);
-window.addEventListener('pageshow', selectionChanged);
-selectionChanged();
+
+openDesk.form.addEventListener('change', ({target}) => {
+  if (target === allLoans) {
+    rows.forEach(row => { row.checked = allLoans.checked; });
+    selected = allLoans.checked ? rows.length : 0;
+  } else if (target.name === 'loans') {
+    selected += target.checked ? 1 : -1;
+  }
+  updateSelection();
+});
+
+// 뒤로 가기로 브라우저가 복원한 체크 상태도 반영합니다.
+function syncSelection() {
+  selected = rows.filter(row => row.checked).length;
+  updateSelection();
+}
+window.addEventListener('pageshow', syncSelection);
+syncSelection();
 </script>
 {% endblock %}

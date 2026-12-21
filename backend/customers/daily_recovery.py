@@ -7,8 +7,12 @@ def daily_recovery(today, employees):
     totals = {w.pk: [w.get_full_name() or w.username, 0] for w in employees}
     records = []
     grand_total = normalized = 0
-    statements = AccountStatement.objects.filter(checked_at__date=today).select_related("loan__customer")
-    for statement in statements:
+    statements = (
+        AccountStatement.objects.filter(checked_at__date=today)
+        .select_related("loan__customer")
+        .only("deposits", "charges", "loan__name", "loan__customer__member_number", "loan__customer__name")
+    )
+    for statement in statements.iterator():
         deposits = statement.deposits
         received = [row for row in deposits if row["posted"] == day]
         if not received:

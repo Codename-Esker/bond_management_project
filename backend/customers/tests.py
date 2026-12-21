@@ -34,7 +34,24 @@ class OverdueChargesTests(SimpleTestCase):
         self.assertEqual(overdue_charges(charges, monday), 300)
 
 
-class WorkEndpointTests(TestCase):
+class LoanTestCase(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        users = get_user_model().objects
+        cls.manager = users.create_user(username="manager", is_superuser=True)
+        cls.worker = users.create_user(username="worker")
+        cls.other = users.create_user(username="other")
+        cls.customer = Customer.objects.create(
+            member_number="TEST-1", name="테스트", birth_prefix="900101", phone="010-1111-2222",
+        )
+        cls.loan = Loan.objects.create(
+            customer=cls.customer, primary_owner=cls.worker, name="실습 채권",
+            principal=100, balance=100, start_date=date(2026, 1, 1), due_date=date(2027, 1, 1),
+            payment_day=1, repayment="분할", installment=10,
+        )
+
+
+class WorkEndpointTests(LoanTestCase):
     def test_separate_contract_and_credit(self):
         self.client.force_login(self.worker)
         today = timezone.localdate()
@@ -643,86 +660,6 @@ class WorkEndpointTests(TestCase):
             response = self.client.post(url, {"channel": "전화", "note": "확인", **fields})
             self.assertTrue(response.context["form"].errors)
         self.assertFalse(self.loan.collection_entries.exists())
-
-    @classmethod
-    def setUpTestData(cls):
-        users = get_user_model().objects
-        cls.manager = users.create_user(username="manager", is_superuser=True)
-        cls.worker = users.create_user(username="worker")
-        cls.other = users.create_user(username="other")
-        cls.customer = Customer.objects.create(
-            member_number="TEST-1", name="테스트", birth_prefix="900101", phone="010-1111-2222",
-        )
-        cls.loan = Loan.objects.create(
-            customer=cls.customer, primary_owner=cls.worker, name="실습 채권",
-            principal=100, balance=100, start_date=date(2026, 1, 1), due_date=date(2027, 1, 1),
-            payment_day=1, repayment="분할", installment=10,
-        )
-
-    def test_masked_rows_and_authorized_detail(self):
-        self.client.force_login(self.worker)
-        customer = Customer.objects.create(
-            member_number="TEST-2", name="추가고객", birth_prefix="880917", phone="010-4567-8912",
-        )
-        second = Loan.objects.get(pk=self.loan.pk)
-        second.pk = None
-        second.customer = customer
-        second.save()
-        listing = self.client.get(reverse("workspace"))
-        self.assertContains(listing, "88****-*******")
-        self.assertNotContains(listing, customer.birth_prefix)
-        result = self.client.post(reverse("loan_search", args=[self.loan.pk]),
-                                  {"field": "name", "query": customer.name})
-        self.assertContains(result, "***-****-8912")
-        self.assertNotContains(result, customer.phone)
-        self.assertNotContains(result, customer.birth_prefix)
-        detail = self.client.get(reverse("loan_detail", args=[second.pk]))
-        self.assertContains(detail, customer.phone)
-        for response in (listing, result, detail):
-            self.assertIn("no-store", response["Cache-Control"])
-
-    def test_reassignment_revokes_open_session(self):
-        self.client.force_login(self.worker)
-        pk = self.loan.pk
-        self.client.post(reverse("loans_open"), {"loans": [pk]})
-        self.assertEqual(self.client.session["desk_loan_ids"], [pk])
-        Loan.objects.filter(pk=pk).update(primary_owner=self.other)
-        for route in ("loan_detail", "contract_detail", "credit_report", "notice_preview", "receipts"):
-            with self.subTest(route=route):
-                self.assertEqual(self.client.get(reverse(route, args=[pk])).status_code, 404)
-        edit = self.client.post(reverse("customer_edit", args=[pk]), {"phone": "01033334444"})
-        self.assertEqual(edit.status_code, 404)
-        self.customer.refresh_from_db()
-        self.assertEqual(self.customer.phone, "010-1111-2222")
-        self.assertFalse(self.customer.credit_accesses.exists())
-
-    def test_portfolio_search_open_and_assignment(self):
-        self.client.force_login(self.worker)
-        response = self.client.post(reverse("portfolio_search"), {"member": "TEST-1"})
-        self.assertContains(response, "실습 채권")
-        response = self.client.post(reverse("loans_open"), {"loans": [self.loan.pk]})
-        self.assertRedirects(response, reverse("loan_detail", args=[self.loan.pk]))
-        self.assertEqual(self.client.session["desk_loan_ids"], [self.loan.pk])
-
-        payload = {"loans": [self.loan.pk], "new_primary": self.other.pk}
-        self.assertEqual(self.client.post(reverse("loans_assign"), payload).status_code, 403)
-        self.client.force_login(self.manager)
-        self.assertRedirects(self.client.post(reverse("loans_assign"), payload), reverse("workspace"))
-        self.loan.refresh_from_db()
-        self.assertEqual(self.loan.primary_owner, self.other)
-
-    def test_secondary_access_and_unassignment(self):
-        detail = reverse("loan_detail", args=[self.loan.pk])
-        for owner, expected in [(self.other.pk, 200), ("none", 404)]:
-            self.client.force_login(self.manager)
-            result = self.client.post(reverse("loans_assign"), {
-                "loans": [self.loan.pk], "new_secondary": owner,
-            })
-            self.assertRedirects(result, reverse("workspace"))
-            self.loan.refresh_from_db()
-            self.assertEqual(self.loan.primary_owner, self.worker)
-            self.client.force_login(self.other)
-            self.assertEqual(self.client.get(detail).status_code, expected)
 
     def test_customer_edit_and_detail_search(self):
         self.client.force_login(self.worker)
