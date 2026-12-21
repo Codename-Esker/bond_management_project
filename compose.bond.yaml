@@ -1,3 +1,4 @@
+# 기본 구성은 PostgreSQL + GPU입니다. BEGIN/END 줄은 bond-docker.sh에서 사용합니다.
 services:
   web:
     build:
@@ -10,6 +11,10 @@ services:
       DJANGO_DEBUG: "1"
       DJANGO_ALLOWED_HOSTS: "127.0.0.1,localhost"
       BOND_IN_COMPOSE: "1"
+# BEGIN PG
+      BOND_DB: postgres
+      BOND_PG_PASSWORD: "${BOND_PG_PASSWORD:?Run pg-init}"
+# END PG
     ports:
       - "127.0.0.1:8010:8010"
     volumes:
@@ -20,10 +25,17 @@ services:
       interval: 5s
       timeout: 6s
       retries: 12
+# BEGIN PG
+    depends_on:
+      db:
+        condition: service_healthy
+    command: ["sh", "-ec", "python manage.py migrate --check && exec python manage.py runserver 0.0.0.0:8010 --noreload"]
+# END PG
+
   ai:
     build:
       context: ./docker/bond
-      target: ai
+      target: ${BOND_AI_TARGET:-gpu}
     user: "${BOND_UID:-1000}:${BOND_GID:-1000}"
     environment:
       TZ: Asia/Seoul
@@ -35,8 +47,74 @@ services:
       - ./ai_service/app:/project/ai_service/app:ro
       - ./ai_service/tests:/project/ai_service/tests:ro
       - ./ai_service/run_qwen.py:/project/ai_service/run_qwen.py:ro
+# BEGIN GPU
+      - ./ai_service/models:/project/ai_service/models:ro
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+# END GPU
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request as u,json; assert json.load(u.urlopen('http://127.0.0.1:8020/health',timeout=4))['status']=='ok'"]
       interval: 5s
       timeout: 6s
       retries: 12
+
+# BEGIN PG
+  db:
+    image: postgres:16-bookworm
+    environment:
+      POSTGRES_DB: bond
+      POSTGRES_PASSWORD: "${BOND_DB_ADMIN:?Run pg-init}"
+      BOND_PG_PASSWORD: "${BOND_PG_PASSWORD:?Run pg-init}"
+      TZ: Asia/Seoul
+    volumes:
+      - bond_pg16:/var/lib/postgresql/data
+      - ./docker/bond/init-bond.sql:/docker-entrypoint-initdb.d/10-bond.sql:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "bond"]
+      interval: 3s
+      timeout: 5s
+      retries: 40
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 4s
+      retries: 10
+  worker:
+    build:
+      context: ./docker/bond
+      target: web
+    user: "${BOND_UID:-1000}:${BOND_GID:-1000}"
+    environment:
+      DJANGO_SECRET_KEY: "${DJANGO_SECRET_KEY:?Load .env.local}"
+      DJANGO_DEBUG: "1"
+      TZ: Asia/Seoul
+      BOND_IN_COMPOSE: "1"
+      BOND_DB: postgres
+      BOND_PG_PASSWORD: "${BOND_PG_PASSWORD:?Run pg-init}"
+    volumes:
+      - ./backend:/project/backend:ro
+    command: ["python", "-m", "celery", "-A", "config.celery:app", "worker", "--loglevel=INFO", "--concurrency=1", "--hostname=bond@%h"]
+    depends_on:
+      redis:
+        condition: service_healthy
+      db:
+        condition: service_healthy
+      ai:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "python -m celery -A config.celery:app inspect ping -d bond@$$HOSTNAME -t 4 | grep -q pong"]
+      interval: 30s
+      timeout: 12s
+      start_period: 20s
+      retries: 4
+volumes:
+  bond_pg16:
+# END PG

@@ -281,3 +281,16 @@ class CreditAccess(models.Model):
 
     class Meta:
         ordering = ["-pk"]
+
+
+class ScanJob(models.Model):
+    """원본 재분석 이력. 삭제된 문서도 추적할 수 있게 내부 번호만 남긴다."""
+    job_id = models.CharField(max_length=32, primary_key=True)
+    user_id = models.PositiveBigIntegerField()
+    loan_id = models.PositiveBigIntegerField()
+    scan_id = models.PositiveBigIntegerField()
+    status = models.CharField(max_length=10, default="QUEUED")
+    created_at = models.DateTimeField(default=timezone.now, db_index=True)
+    started_at = models.DateTimeField(null=True)
+    finished_at = models.DateTimeField(null=True)
+    result_code = models.CharField(max_length=64, blank=True)

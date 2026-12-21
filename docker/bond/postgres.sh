@@ -5,7 +5,7 @@ use_postgres() {
   set -a
   source "./${1:-$pg_file}"
   set +a
-  base+=(-f compose.bond.pg.yaml)
+  pg_enabled=1
 }
 
 sqlite_backup() {
@@ -13,12 +13,18 @@ sqlite_backup() {
 }
 
 postgres_backup() {
-  local dest
+  local dest db_id
+  # Compose의 -f - 입력과 백업 바이너리 입력을 분리합니다.
+  db_id=$(compose ps -q db) || return 1
+  if [[ -z "$db_id" || "$db_id" == *$'\n'* ]]; then
+    echo '실행 중인 PostgreSQL 컨테이너 1개가 필요합니다.' >&2
+    return 1
+  fi
   umask 077
   mkdir -p "$HOME/bond_backups"
   dest=$(mktemp "$HOME/bond_backups/bond-XXXXXXXX.dump")
-  if "${base[@]}" exec -T db pg_dump -U postgres -d bond -Fc > "$dest" &&
-     "${base[@]}" exec -T db pg_restore --list < "$dest" > /dev/null; then
+  if docker exec "$db_id" pg_dump -U postgres -d bond -Fc > "$dest" &&
+     docker exec -i "$db_id" pg_restore --list < "$dest" > /dev/null; then
     echo "PostgreSQL 백업 완료 $dest"
   else
     echo "백업 실패 · 불완전한 파일 $dest" >&2
@@ -44,13 +50,13 @@ with open(".env.bond-pg-pending", "x") as out:
 PY
   fi
   use_postgres "$pending"
-  "${base[@]}" config --quiet
-  "${base[@]}" build web
-  "${base[@]}" up -d --wait db
-  "${base[@]}" stop web
+  compose config --quiet
+  compose build web
+  compose up -d --wait db
+  compose stop web
   snapshot=$(sqlite_backup)
   echo "SQLite 백업 완료 $snapshot"
-  "${base[@]}" run --rm --no-deps -T \
+  compose run --rm --no-deps -T \
     -v "$snapshot:/tmp/bond-source.sqlite3:ro" \
     -e BOND_SNAPSHOT=/tmp/bond-source.sqlite3 web python manage.py copy_bond_db
   mv "$pending" "$pg_file"
