@@ -35,6 +35,14 @@ if [[ "${1:-}" == grafana && "$pg_enabled" == 1 ]]; then
 fi
 if [[ -s "$grafana_env" ]]; then grafana_services=(grafana); fi
 case "${1:-}" in
+  alerts-init|alerts-check|alerts-timing|alerts-fast|alerts-restore)
+    [[ "$pg_enabled" == 1 && -s "$grafana_env" ]] || { echo 'Grafana 초기 설정을 확인하세요.'; exit 1; }
+    [[ "$(compose port grafana 3000)" == "127.0.0.1:3000" ]] || { echo 'Grafana 실행과 로컬 포트를 확인하세요.'; exit 1; }
+    case "$1" in
+      alerts-init|alerts-check) python3 docker/grafana/alerts.py "$1" ;;
+      *) python3 docker/grafana/timing.py "$1" ;;
+    esac
+    ;;
   batch-test)
     export BOND_AI_TARGET=gpu
     active=$(docker ps --filter label=com.docker.compose.project=bond_step29 --format '{{.Names}}')
@@ -171,5 +179,5 @@ print("Qwen 추천 성공", result["results"][0]["id"], "· 예상 항목 M09")'
   backup)
     if [[ -f "$pg_file" ]]; then postgres_backup; else sqlite_backup; fi
     ;;
-  *) echo 'bash bond-docker.sh benchmark | load-test | batch-test | grafana-refresh | grafana | grafana-check | start | stop | restart | health | monitor | monitor-worker | pipeline | monitor-apps | monitor-check | monitor-logs | monitor-stop | pg-init | history-init | history | queue-check | db-info | gpu | cpu | ps | logs | jobs | watch | qwen | test | backup | down'; exit 1 ;;
+  *) echo 'bash bond-docker.sh alerts-init | alerts-check | alerts-timing | alerts-fast | alerts-restore | benchmark | load-test | batch-test | grafana-refresh | grafana | grafana-check | start | stop | restart | health | monitor | monitor-worker | pipeline | monitor-apps | monitor-check | monitor-logs | monitor-stop | pg-init | history-init | history | queue-check | db-info | gpu | cpu | ps | logs | jobs | watch | qwen | test | backup | down'; exit 1 ;;
 esac

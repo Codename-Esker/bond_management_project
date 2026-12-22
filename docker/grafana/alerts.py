@@ -1,0 +1,142 @@
+"""Grafana에 전용 Discord 연락처를 사용하는 규칙만 추가한다. 기존 자원은 변경하지 않는다."""
+import base64
+import json
+import sys
+from pathlib import Path
+from urllib.error import HTTPError
+from urllib.parse import urlencode
+from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
+
+ROOT = "http://127.0.0.1:3000"
+API = "/api/v1/provisioning"
+CONTACT = "Bond-Discord"
+FOLDER = "bond-ops-35"
+GROUP = "bond-health"
+SOURCE = "bond-prom"
+# 모든 식은 이상이 있으면 양수가 되는 단일 시계열이다.
+RULES = [
+    ("targets", "수집 대상 이상", '4 - (sum(up{job=~"django|fastapi|pipeline|prometheus"}) or vector(0))',
+     "2m", "Prometheus 수집 대상 4개의 연결 상태를 확인하세요."),
+    ("redis", "Redis 조회 실패", '1 - max(bond_queue_read_ok{job="pipeline"})',
+     "1m", "Redis 대기열 조회가 실패했습니다. queue-check 로 확인하세요."),
+    ("worker", "워커 응답 지연", '1 - max(bond_worker_recent_pong{job="pipeline"})',
+     "1m", "최근 75초 응답 표식이 없습니다. 워커와 Redis 상태를 확인하세요."),
+    ("wait", "문서 처리 지연", 'max(bond_scan_long_wait{job="pipeline"}) + max(bond_scan_stale{job="pipeline"})',
+     "1m", "장시간 대기 또는 만료 의심 작업이 있습니다. history 로 확인하세요."),
+    ("failed", "문서 분석 반복 실패",
+     'round(max(bond_scan_finished_5m{job="pipeline"}) * (max(bond_scan_failure_percent_5m{job="pipeline"}) or vector(0)) / 100) - 1',
+     "0s", "최근 5분간 분석 실패가 2건 이상입니다. history 로 결과 코드를 확인하세요."),
+]
+
+
+class LocalOnly(HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+def local_api():
+    path = Path.home() / ".config/bond-step29/grafana.env"
+    pwd = path.read_text().strip().partition("=")[2]
+    if not pwd or "\n" in pwd:
+        sys.exit("Grafana 관리자 설정을 확인하세요.")
+    auth = base64.b64encode(("admin:" + pwd).encode()).decode()
+    client = build_opener(ProxyHandler({}), LocalOnly())
+
+    def call(route, body=None, method=None):
+        data = None if body is None else json.dumps(body).encode()
+        req = Request(ROOT + route, data=data, method=method, headers={"Authorization": "Basic " + auth,
+                      "Content-Type": "application/json", "X-Disable-Provenance": "true"})
+        with client.open(req, timeout=10) as result:
+            return json.load(result)
+    return call
+
+
+def rule(key, title, expr, duration, summary):
+    a = dict(refId="A", datasourceUid=SOURCE, queryType="",
+             relativeTimeRange={"from": 300, "to": 0},
+             model=dict(refId="A", datasource={"type": "prometheus", "uid": SOURCE},
+                        expr=expr, instant=True, range=False, intervalMs=10000, maxDataPoints=43200))
+    b = dict(refId="B", datasourceUid="__expr__", queryType="",
+             relativeTimeRange={"from": 0, "to": 0},
+             model=dict(refId="B", datasource={"type": "__expr__", "uid": "__expr__"},
+                        type="threshold", expression="A", intervalMs=1000, maxDataPoints=43200,
+                        conditions=[dict(type="query", evaluator=dict(type="gt", params=[0]),
+                                         operator=dict(type="and"), query=dict(params=["B"]),
+                                         reducer=dict(type="last", params=[]))]))
+    return {"uid": "bond35-" + key, "title": "Bond · " + title, "folderUID": FOLDER,
+            "ruleGroup": GROUP, "condition": "B", "data": [a, b], "for": duration,
+            "noDataState": "OK", "execErrState": "Error", "isPaused": False,
+            "labels": {"service": "bond"}, "annotations": {"summary": summary},
+            "notification_settings": {"receiver": CONTACT}}
+
+
+def read_rules(api):
+    return {r["uid"]: r for r in api(API + "/alert-rules")}
+
+
+def validate(existing, desired):
+    for key, spec in desired.items():
+        old = existing.get(key)
+        if old is None:
+            continue
+        target = (old.get("notification_settings") or {}).get("receiver")
+        queries = {q["refId"]: q["model"] for q in old["data"]}
+        if (old["folderUID"] != FOLDER or old["ruleGroup"] != GROUP or target != CONTACT
+                or old["condition"] != "B" or queries.get("A", {}).get("expr") != spec["data"][0]["model"]["expr"]
+                or old.get("isPaused")):
+            sys.exit(f"{key} 기존 설정이 다르거나 일시 중지 상태입니다. 덮어쓰지 않았습니다.")
+
+
+def manage(api, install):
+    points = [p for p in api(API + "/contact-points") if p.get("name") == CONTACT]
+    if len(points) != 1 or points[0].get("type") != "discord" or points[0].get("disableResolveMessage"):
+        sys.exit("Bond-Discord 연락처 한 개와 Discord 연동 및 복구 알림 설정을 확인하세요.")
+    specs = {r["uid"]: r for r in (rule(*row) for row in RULES)}
+    current = read_rules(api)
+    validate(current, specs)
+    for spec in specs.values():
+        expr = spec["data"][0]["model"]["expr"]
+        rows = api("/api/datasources/proxy/uid/" + SOURCE + "/api/v1/query?" +
+                   urlencode({"query": expr}))["data"]["result"]
+        if len(rows) != 1:
+            sys.exit("수집 데이터 확인 필요 · " + spec["title"] + " · pipeline 실행 후 재시도하세요.")
+        print(spec["title"], "· 조건 충족" if float(rows[0]["value"][1]) > 0 else "· 조건 미충족")
+    if install:
+        try:
+            folder = api("/api/folders/" + FOLDER)
+        except HTTPError as exc:
+            if exc.code != 404:
+                raise
+            folder = api("/api/folders", {"uid": FOLDER, "title": "Bond Operations 35"})
+        if folder["title"] != "Bond Operations 35":
+            sys.exit("동일한 UID의 폴더가 있습니다. 설정을 중단합니다.")
+        for key, spec in specs.items():
+            if key not in current:
+                api(API + "/alert-rules", spec)
+                print("등록", key)
+        current = read_rules(api)
+        validate(current, specs)
+    count = len(current.keys() & specs.keys())
+    print(f"Bond-Discord · 등록 규칙 {count}/5")
+    if count != len(specs):
+        sys.exit("누락된 규칙이 있습니다. alerts-init 으로 추가하세요.")
+
+    if not install:
+        groups = api("/api/prometheus/grafana/api/v1/rules")["data"]["groups"]
+        titles = {s["title"] for s in specs.values()}
+        live = {r["name"]: r for g in groups if g.get("name") == GROUP
+                for r in g.get("rules", []) if r.get("name") in titles}
+        for name, row in live.items():
+            print(name, row.get("state", "-"), row.get("health", "-"))
+        if len(live) != 5 or any(r.get("health") != "ok" for r in live.values()):
+            sys.exit("규칙 평가 확인 필요 · 90초 뒤 재시도하거나 Grafana Alert rules를 확인하세요.")
+        print("규칙 평가 5/5 OK · Discord 수신은 채널에서 확인하세요.")
+
+
+if __name__ == "__main__":
+    try:
+        manage(local_api(), sys.argv[1:] == ["alerts-init"])
+    except HTTPError as e:
+        sys.exit(f"Grafana 요청 실패 HTTP {e.code} · 로그인, 권한, 규칙 설정을 확인하세요.")
+    except (OSError, KeyError, TypeError, ValueError):
+        sys.exit("Grafana 응답을 확인할 수 없습니다. grafana-check 를 실행하세요.")
