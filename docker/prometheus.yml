@@ -1,0 +1,18 @@
+global:
+  scrape_interval: 10s
+  scrape_timeout: 5s
+
+scrape_configs:
+  - job_name: prometheus
+    static_configs:
+      - targets: ["127.0.0.1:9090"]
+  - job_name: django
+    static_configs:
+      - targets: ["web:8010"]
+  - job_name: fastapi
+    static_configs:
+      - targets: ["ai:8020"]
+  - job_name: pipeline
+    metrics_path: /pipeline-metrics
+    static_configs:
+      - targets: ["web:8010"]

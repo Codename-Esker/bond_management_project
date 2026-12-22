@@ -3,6 +3,7 @@ import json
 import re
 
 from ..model_loader import infer
+from ..inference_metrics import record
 from .allocation import KIND, KEYS
 from .service import DATES, RECOVERY, MONEY, PLAN, TYPES, analyze_document, read_value
 
@@ -79,6 +80,7 @@ def compare_fields(rules, text):
     kind = rules["document_type"]
     keys = rules["fields"].keys()
     answer, seconds, reused = infer(make_prompt(text, kind, keys))
+    record("document", seconds)
     try:
         fields = parse_answer(answer, kind, keys)
     except ValueError:

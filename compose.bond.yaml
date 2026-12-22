@@ -9,7 +9,7 @@ services:
       TZ: Asia/Seoul
       DJANGO_SECRET_KEY: "${DJANGO_SECRET_KEY:?Load .env.local}"
       DJANGO_DEBUG: "1"
-      DJANGO_ALLOWED_HOSTS: "127.0.0.1,localhost"
+      DJANGO_ALLOWED_HOSTS: "127.0.0.1,localhost,web"
       BOND_IN_COMPOSE: "1"
 # BEGIN PG
       BOND_DB: postgres
@@ -110,11 +110,60 @@ services:
       ai:
         condition: service_healthy
     healthcheck:
-      test: ["CMD-SHELL", "python -m celery -A config.celery:app inspect ping -d bond@$$HOSTNAME -t 4 | grep -q pong"]
+      test: ["CMD", "python", "-m", "config.worker_probe"]
       interval: 30s
       timeout: 12s
       start_period: 20s
       retries: 4
+  prometheus:
+    image: prom/prometheus:v3.5.1
+    ports:
+      - "127.0.0.1:9090:9090"
+    volumes:
+      - ./docker/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - bond_prometheus:/prometheus
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=7d
+      - --storage.tsdb.retention.size=1GB
+    healthcheck:
+      test: ["CMD", "/bin/promtool", "check", "ready", "--url=http://127.0.0.1:9090"]
+      interval: 15s
+      timeout: 5s
+      start_period: 10s
+      retries: 5
+# BEGIN GRAFANA
+  grafana:
+    image: grafana/grafana:12.4.14
+    ports:
+      - "127.0.0.1:3000:3000"
+    env_file:
+      - "${HOME}/.config/bond-step29/grafana.env"
+    environment:
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/bond/overview.json
+    volumes:
+      - bond_grafana:/var/lib/grafana
+      - ./docker/grafana/source.yaml:/etc/grafana/provisioning/datasources/bond.yaml:ro
+      - ./docker/grafana/provider.yaml:/etc/grafana/provisioning/dashboards/bond.yaml:ro
+      - ./docker/grafana/overview.json:/etc/bond/overview.json:ro
+    depends_on:
+      prometheus:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O - http://127.0.0.1:3000/api/health | grep -q 'database.*ok'"]
+      interval: 5s
+      timeout: 4s
+      start_period: 20s
+      retries: 18
+# END GRAFANA
 volumes:
+  bond_grafana:
   bond_pg16:
+  bond_prometheus:
 # END PG
