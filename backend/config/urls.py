@@ -1,6 +1,7 @@
 from django.contrib import admin
 from django.contrib.auth import views as auth_views
 from django.urls import path
+from .metrics import metrics
 
 from customers import adjustments, portfolio, views
 from customers import desk_tools
@@ -15,8 +16,11 @@ from customers.collection_log import collection_log
 from customers.promise_board import promise_board
 from customers.manual import manual
 from customers.background import background_scan
+from customers.pipeline_metrics import pipeline_metrics
 
 urlpatterns = [
+    path("metrics", metrics, name="metrics"),
+    path("pipeline-metrics", pipeline_metrics, name="pipeline_metrics"),
     path("api/loans/<int:pk>/scans/<int:doc>/background/", background_scan, name="background_scan"),
     path("work/manual/", manual, name="manual"),
     path("work/promises/", promise_board, name="promise_board"),

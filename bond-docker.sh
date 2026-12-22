@@ -13,10 +13,13 @@ pg_enabled=0
 export BOND_AI_TARGET=ai
 if [[ "${1:-}" == gpu ]]; then export BOND_AI_TARGET=gpu; fi
 
+grafana_env="$HOME/.config/bond-step29/grafana.env"
+grafana_services=()
 compose() {
   local filters=()
   if [[ "$pg_enabled" == 0 ]]; then filters+=(-e '/^# BEGIN PG$/,/^# END PG$/d'); fi
   if [[ "$BOND_AI_TARGET" == ai ]]; then filters+=(-e '/^# BEGIN GPU$/,/^# END GPU$/d'); fi
+  if [[ ! -s "$grafana_env" ]]; then filters+=(-e '/^# BEGIN GRAFANA$/,/^# END GRAFANA$/d'); fi
   if (( ${#filters[@]} )); then
     sed "${filters[@]}" compose.bond.yaml |
       docker compose -p bond_step29 --project-directory "$PWD" -f - "$@"
@@ -27,7 +30,56 @@ compose() {
 
 source docker/bond/postgres.sh
 if [[ -f "$pg_file" ]]; then use_postgres; fi
+if [[ "${1:-}" == grafana && "$pg_enabled" == 1 ]]; then
+    python3 docker/grafana/check.py init
+fi
+if [[ -s "$grafana_env" ]]; then grafana_services=(grafana); fi
 case "${1:-}" in
+  batch-test)
+    export BOND_AI_TARGET=gpu
+    active=$(docker ps --filter label=com.docker.compose.project=bond_step29 --format '{{.Names}}')
+    if [[ -n "$active" ]]; then
+      echo '실행 중인 서비스가 있습니다. 업무 종료 후 bash bond-docker.sh stop 을 먼저 실행하세요.' >&2
+      exit 1
+    fi
+    compose run --rm --no-deps --pull never -T --name bond_step29-batch-test ai python -u -m app.batch_test
+    ;;
+  benchmark|load-test)
+    [[ "$pg_enabled" == 1 ]] || exit 1
+    export BOND_AI_TARGET=gpu
+    compose exec -T web python -u - "$1" < docker/benchmark.py
+    ;;
+  grafana-refresh)
+    [[ -s "$grafana_env" && "$pg_enabled" == 1 ]] || exit 1
+    compose up -d --no-deps --no-build --pull never --force-recreate --wait --wait-timeout 150 grafana
+    python3 docker/grafana/check.py
+    ;;
+  grafana-check) [[ -n "$(compose ps -q --status running grafana)" ]] || { echo "Grafana 실행 상태를 확인하세요."; exit 1; }; python3 docker/grafana/check.py ;;
+  grafana|start|stop|restart|health|monitor-worker)
+    source docker/bond/lifecycle.sh
+    bond_lifecycle "$1"
+    ;;
+  monitor|pipeline|monitor-apps|monitor-check|monitor-logs|monitor-stop)
+    [[ "$pg_enabled" == 1 ]] || { echo "PostgreSQL 설정 파일을 확인하세요."; exit 1; }
+    case "$1" in
+      monitor)
+        compose config --quiet
+        compose up -d --no-deps --wait --wait-timeout 90 prometheus
+        python3 docker/check_metrics.py
+        ;;
+      monitor-apps)
+        compose config --quiet
+        # 기존 AI 컨테이너의 GPU 설정을 유지하면서 새 Python 코드를 읽습니다.
+        compose restart ai
+        compose up -d --no-deps --no-build --force-recreate --wait --wait-timeout 90 web prometheus
+        python3 docker/check_metrics.py
+        ;;
+      pipeline) python3 docker/check_metrics.py && python3 docker/pipeline.py ;;
+      monitor-check) python3 docker/check_metrics.py ;;
+      monitor-logs) compose logs --tail=40 prometheus ;;
+      monitor-stop) compose stop prometheus ;;
+    esac
+    ;;
   pg-init) init_postgres ;;
   history)
     compose exec -T web python manage.py scan_history
@@ -119,5 +171,5 @@ print("Qwen 추천 성공", result["results"][0]["id"], "· 예상 항목 M09")'
   backup)
     if [[ -f "$pg_file" ]]; then postgres_backup; else sqlite_backup; fi
     ;;
-  *) echo 'bash bond-docker.sh pg-init | history-init | history | queue-check | db-info | gpu | cpu | ps | logs | jobs | watch | qwen | test | backup | down'; exit 1 ;;
+  *) echo 'bash bond-docker.sh benchmark | load-test | batch-test | grafana-refresh | grafana | grafana-check | start | stop | restart | health | monitor | monitor-worker | pipeline | monitor-apps | monitor-check | monitor-logs | monitor-stop | pg-init | history-init | history | queue-check | db-info | gpu | cpu | ps | logs | jobs | watch | qwen | test | backup | down'; exit 1 ;;
 esac
