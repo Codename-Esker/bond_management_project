@@ -137,7 +137,7 @@ for table in (Customer, Loan, CollectionEntry, CaseScan):
     compose up --build -d --wait
     compose ps
     if ! compose exec -T web python manage.py migrate --check; then
-      echo "DB 점검 실패 · 아래 적용 예정 목록과 STEP29.md를 확인하세요."
+      echo "DB 점검 실패 · 아래 적용 예정 목록과 README.md의 STEP 29 항목을 확인하세요."
       compose exec -T web python manage.py migrate --plan
       exit 1
     fi

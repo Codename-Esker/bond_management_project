@@ -1,0 +1,77 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: bond-pg36-data
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: bond-pg36
+spec:
+  selector: {app: bond-pg36}
+  ports:
+    - port: 5432
+      targetPort: 5432
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: bond-pg36-init
+data:
+  init.sh: |
+    ( set -eu
+    psql -v ON_ERROR_STOP=1 --username postgres --dbname postgres <<'SQL'
+    \getenv apppass BOND_PG_PASSWORD
+    CREATE ROLE bond_app LOGIN PASSWORD :'apppass';
+    CREATE DATABASE bond_lab OWNER bond_app;
+    SQL
+    )
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: bond-pg36
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: bond-pg36}
+  template:
+    metadata:
+      labels: {app: bond-pg36}
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 60
+      volumes:
+        - name: data
+          persistentVolumeClaim: {claimName: bond-pg36-data}
+        - name: init
+          configMap: {name: bond-pg36-init}
+      containers:
+        - name: postgres
+          image: postgres:16-bookworm
+          imagePullPolicy: IfNotPresent
+          env:
+            - {name: PGDATA, value: /var/lib/postgresql/data/pgdata}
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef: {name: bond-pg36-auth, key: admin}
+            - name: BOND_PG_PASSWORD
+              valueFrom:
+                secretKeyRef: {name: bond-pg36-auth, key: app}
+          volumeMounts:
+            - {name: data, mountPath: /var/lib/postgresql/data}
+            - {name: init, mountPath: /docker-entrypoint-initdb.d, readOnly: true}
+          readinessProbe:
+            exec:
+              command: ["sh", "-ec", "PGPASSWORD=$BOND_PG_PASSWORD psql -h 127.0.0.1 -U bond_app -d bond_lab -c 'SELECT 1'"]
+            periodSeconds: 5
+            timeoutSeconds: 4
+          resources:
+            requests: {cpu: 100m, memory: 128Mi}
+            limits: {cpu: "1", memory: 512Mi}

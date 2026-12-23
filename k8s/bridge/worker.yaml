@@ -1,0 +1,57 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: bond-pg-worker
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: bond-pg-worker}
+  template:
+    metadata:
+      labels: {app: bond-pg-worker}
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 370
+      volumes:
+        - name: bridge
+          configMap: {name: bond-bridge36}
+      containers:
+        - name: worker
+          image: bond-web:step36-3
+          imagePullPolicy: Never
+          command: ["python", "-m", "celery", "-A", "config.celery:app", "worker",
+                    "--include=bridge36", "--concurrency=1", "--hostname=bond@%h",
+                    "--queues=celery", "--loglevel=INFO", "--without-mingle"]
+          volumeMounts:
+            - {name: bridge, mountPath: /bridge, readOnly: true}
+          env:
+            - {name: PYTHONPATH, value: /bridge:/project/backend}
+            - {name: BOND_IN_COMPOSE, value: "1"}
+            - {name: BOND_REDIS, value: "redis://bond-redis:6379/0"}
+            - {name: BOND_DB, value: postgres}
+            - {name: BOND_PG_HOST, value: bond-pg36}
+            - {name: BOND_PG_NAME, value: bond_lab}
+            - {name: BOND_PG_USER, value: bond_app}
+            - {name: DJANGO_DEBUG, value: "1"}
+            - {name: TZ, value: Asia/Seoul}
+            - name: BOND_PG_PASSWORD
+              valueFrom:
+                secretKeyRef: {name: bond-pg36-auth, key: app}
+            - name: DJANGO_SECRET_KEY
+              valueFrom:
+                secretKeyRef: {name: bond-web-dev-key, key: key}
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            allowPrivilegeEscalation: false
+            capabilities: {drop: ["ALL"]}
+          readinessProbe:
+            exec:
+              command: ["python", "-m", "config.worker_probe"]
+            periodSeconds: 25
+            timeoutSeconds: 10
+            initialDelaySeconds: 4
+          resources:
+            requests: {cpu: 50m, memory: 160Mi}
+            limits: {cpu: "1", memory: 768Mi}

@@ -1,0 +1,49 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: bond-worker
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: bond-worker
+  template:
+    metadata:
+      labels:
+        app: bond-worker
+    spec:
+      automountServiceAccountToken: false
+      volumes:
+        - name: probe
+          configMap:
+            name: bond-queue-probe
+      containers:
+        - name: worker
+          image: bond-web:step36-3
+          imagePullPolicy: Never
+          command: ["python", "-m", "celery", "-A", "queue_probe:app", "worker",
+                    "--pool=solo", "--concurrency=1", "--hostname=bond@%h",
+                    "--queues=bond36_probe", "--loglevel=INFO", "--without-mingle"]
+          volumeMounts:
+            - {name: probe, mountPath: /probe, readOnly: true}
+          env:
+            - {name: PYTHONPATH, value: /probe:/project/backend}
+            - {name: BOND_REDIS, value: "redis://bond-redis:6379/0"}
+            - {name: DJANGO_DEBUG, value: "1"}
+            - name: DJANGO_SECRET_KEY
+              valueFrom:
+                secretKeyRef: {name: bond-web-dev-key, key: key}
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            allowPrivilegeEscalation: false
+            capabilities: {drop: ["ALL"]}
+          readinessProbe:
+            exec:
+              command: ["python", "-m", "config.worker_probe"]
+            periodSeconds: 30
+            timeoutSeconds: 10
+            initialDelaySeconds: 4
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {cpu: "1", memory: 512Mi}
