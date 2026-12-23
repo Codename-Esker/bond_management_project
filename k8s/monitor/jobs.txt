@@ -1,0 +1,19 @@
+  # BEGIN bond36 metrics
+  - job_name: k8s-django
+    static_configs:
+      - targets: ["bond-dev-control-plane:31037"]
+    metric_relabel_configs:
+      - source_labels: [__name__]
+        regex: '(bond_.+)'
+        target_label: __name__
+        replacement: 'k8s_${1}'
+  - job_name: k8s-pipeline
+    metrics_path: /pipeline-metrics
+    static_configs:
+      - targets: ["bond-dev-control-plane:31037"]
+    metric_relabel_configs:
+      - source_labels: [__name__]
+        regex: '(bond_.+)'
+        target_label: __name__
+        replacement: 'k8s_${1}'
+  # END bond36 metrics

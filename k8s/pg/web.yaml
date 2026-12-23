@@ -1,0 +1,82 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: bond-pg-web
+  namespace: bond
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: bond-pg-web
+  template:
+    metadata:
+      labels:
+        app: bond-pg-web
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: web
+          image: bond-web:step36-3
+          imagePullPolicy: Never
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          env:
+            - {name: BOND_DB, value: postgres}
+            - {name: BOND_PG_HOST, value: bond-pg36}
+            - {name: BOND_PG_USER, value: bond_app}
+            - {name: BOND_PG_NAME, value: bond_lab}
+            - name: BOND_PG_PASSWORD
+              valueFrom:
+                secretKeyRef: {name: bond-pg36-auth, key: app}
+            - name: DJANGO_SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: bond-web-dev-key
+                  key: key
+            - name: DJANGO_DEBUG
+              value: "1"
+            - name: DJANGO_ALLOWED_HOSTS
+              value: "127.0.0.1,localhost,bond-pg-web"
+            - name: TZ
+              value: Asia/Seoul
+          command: ["sh", "-ec"]
+          args:
+            - |
+              python manage.py migrate --noinput
+              exec python manage.py runserver 0.0.0.0:8010 --noreload
+          ports:
+            - containerPort: 8010
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 8010
+              httpHeaders:
+                - name: Host
+                  value: localhost
+            periodSeconds: 5
+            timeoutSeconds: 3
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: "1"
+              memory: 512Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: bond-pg-web
+  namespace: bond
+spec:
+  selector:
+    app: bond-pg-web
+  ports:
+    - port: 80
+      targetPort: 8010

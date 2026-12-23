@@ -31,3 +31,5 @@ staticfiles/
 /bond_backups/
 /recovery_step*.webp
 /*demo*.pdf
+
+/.rollback/*.tar.gz

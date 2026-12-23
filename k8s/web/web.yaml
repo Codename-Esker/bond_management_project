@@ -1,0 +1,76 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: bond-web
+  namespace: bond
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: bond-web
+  template:
+    metadata:
+      labels:
+        app: bond-web
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: web
+          image: bond-web:step36-3
+          imagePullPolicy: Never
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          env:
+            - name: DJANGO_SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: bond-web-dev-key
+                  key: key
+            - name: DJANGO_DEBUG
+              value: "1"
+            - name: DJANGO_ALLOWED_HOSTS
+              value: "127.0.0.1,localhost,bond-web"
+            - name: TZ
+              value: Asia/Seoul
+          command: ["sh", "-ec"]
+          args:
+            - |
+              python manage.py migrate --noinput
+              python manage.py seed_demo
+              exec python manage.py runserver 0.0.0.0:8010 --noreload
+          ports:
+            - containerPort: 8010
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 8010
+              httpHeaders:
+                - name: Host
+                  value: localhost
+            periodSeconds: 5
+            timeoutSeconds: 3
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: "1"
+              memory: 512Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: bond-web
+  namespace: bond
+spec:
+  selector:
+    app: bond-web
+  ports:
+    - port: 80
+      targetPort: 8010

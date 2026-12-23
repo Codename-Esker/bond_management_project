@@ -1,0 +1,40 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: bond-redis
+spec:
+  selector:
+    app: bond-redis
+  ports:
+    - port: 6379
+      targetPort: 6379
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: bond-redis
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: bond-redis
+  template:
+    metadata:
+      labels:
+        app: bond-redis
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: redis
+          image: redis:7-alpine
+          imagePullPolicy: IfNotPresent
+          args: ["redis-server", "--save", "", "--appendonly", "no"]
+          readinessProbe:
+            exec:
+              command: ["sh", "-ec", "redis-cli ping | grep -qx PONG"]
+            periodSeconds: 5
+          resources:
+            requests: {cpu: 25m, memory: 32Mi}
+            limits: {cpu: 500m, memory: 128Mi}

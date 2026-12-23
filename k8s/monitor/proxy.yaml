@@ -1,0 +1,76 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: bond-metrics-only
+data:
+  nginx.conf: |
+    pid /tmp/nginx.pid;
+    worker_processes 1;
+    events { worker_connections 128; }
+    http {
+      access_log off;
+      client_body_temp_path /tmp/body;
+      proxy_temp_path /tmp/proxy;
+      fastcgi_temp_path /tmp/fastcgi;
+      uwsgi_temp_path /tmp/uwsgi;
+      scgi_temp_path /tmp/scgi;
+      server {
+        listen 8080;
+        proxy_pass_request_headers off;
+        proxy_pass_request_body off;
+        proxy_set_header Host bond-pg-web;
+        proxy_set_header Content-Length "";
+        proxy_connect_timeout 2s;
+        proxy_read_timeout 4s;
+        if ($request_method != GET) { return 405; }
+        location = /metrics { proxy_pass http://bond-pg-web:80/metrics; }
+        location = /pipeline-metrics { proxy_pass http://bond-pg-web:80/pipeline-metrics; }
+        location / { return 404; }
+      }
+    }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: bond-metrics-only
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: bond-metrics-only}
+  template:
+    metadata:
+      labels: {app: bond-metrics-only}
+    spec:
+      automountServiceAccountToken: false
+      volumes:
+        - name: conf
+          configMap: {name: bond-metrics-only}
+      containers:
+        - name: metrics
+          image: nginx:stable-alpine
+          imagePullPolicy: IfNotPresent
+          command: ["nginx", "-g", "daemon off;", "-c", "/settings/nginx.conf"]
+          volumeMounts:
+            - {name: conf, mountPath: /settings, readOnly: true}
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 101
+            allowPrivilegeEscalation: false
+            capabilities: {drop: ["ALL"]}
+          readinessProbe:
+            httpGet: {path: /metrics, port: 8080}
+            periodSeconds: 10
+            timeoutSeconds: 4
+          resources:
+            requests: {cpu: 10m, memory: 16Mi}
+            limits: {cpu: 150m, memory: 64Mi}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: bond-metrics-only
+spec:
+  type: NodePort
+  selector: {app: bond-metrics-only}
+  ports:
+    - {port: 8080, targetPort: 8080, nodePort: 31037}
