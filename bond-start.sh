@@ -61,4 +61,4 @@ if [[ $mode == start ]]; then
 else
   python3 k8s/monitor/dashboard.py check
 fi
-echo "PASS · 수집 대상 6개, 업무 워커, Grafana 패널 18개 확인"
+echo "PASS · 수집 대상 6개, 업무 워커, Grafana 패널 19개 확인"

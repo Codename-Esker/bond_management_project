@@ -12,7 +12,13 @@ spec:
     spec:
       containers:
         - name: web
+          envFrom:
+            - configMapRef: {name: bond-pg-client}
           env:
+            - name: BOND_PG_PASSWORD
+              valueFrom:
+                secretKeyRef: {name: bond-pg36-auth, key: app}
+            - {name: BOND_WORKER_ROLE, value: business}
             - {name: DJANGO_ALLOWED_HOSTS, value: "127.0.0.1,localhost,bond-pg-web"}
           # PostgreSQL은 run.sh에서 웹 서버 준비 후 seed_demo를 실행합니다.
           args:

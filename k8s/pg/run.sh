@@ -8,6 +8,7 @@ uid() { k get pod -l app=bond-pg36 -o jsonpath='{.items[0].metadata.uid}'; }
 volume() { k get pvc bond-pg36-data -o jsonpath='{.spec.volumeName}'; }
 case ${1:-} in
   deploy)
+    require_committed_release
     k get secret bond-web-dev-key -o name
     k get storageclass
     secret=$(k get secret bond-pg36-auth --ignore-not-found -o name)
@@ -21,8 +22,7 @@ case ${1:-} in
     fi
     k apply -f db.yaml
     db_ready
-    k apply -k .
-    k rollout status deployment/bond-pg-web --timeout=180s
+    bash ../release.sh pg
     k exec deployment/bond-pg-web -- python manage.py seed_demo
     probe yes
     k get pvc,pods

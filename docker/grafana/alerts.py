@@ -29,6 +29,20 @@ RULES = [
 ]
 
 
+# Compose의 5개 규칙과 별도 그룹으로 관리합니다. 실습 워커는 알림 대상이 아닙니다.
+BUSINESS = 'k8s_bond_business_worker_recent_pong{job="k8s-pipeline"}'
+REDIS = 'k8s_bond_queue_read_ok{job="k8s-pipeline"}'
+K8S_RULES = [
+    ("worker", "Kubernetes 업무 워커 미응답", f"1 - max({BUSINESS})", "1m",
+     "업무 워커 응답이 없습니다. bond-pg-worker와 작업 대기열을 확인하세요."),
+    ("redis", "Kubernetes Redis 조회 실패", f"1 - max({REDIS})", "1m",
+     "업무용 Redis에 연결할 수 없습니다. 워커 상태를 판정할 수 없습니다."),
+    ("missing", "Kubernetes 워커 지표 누락",
+     f"max(absent({REDIS})) or (max(absent({BUSINESS})) and (max({REDIS}) == 1)) or vector(0)",
+     "1m", "Prometheus 수집 대상, 웹 서버와 Redis 응답 표식 조회를 확인하세요."),
+]
+
+
 class LocalOnly(HTTPRedirectHandler):
     def redirect_request(self, *args, **kwargs):
         return None
@@ -81,23 +95,33 @@ def validate(existing, desired):
             continue
         target = (old.get("notification_settings") or {}).get("receiver")
         queries = {q["refId"]: q["model"] for q in old["data"]}
-        if (old["folderUID"] != FOLDER or old["ruleGroup"] != GROUP or target != CONTACT
+        if (old["folderUID"] != FOLDER or old["ruleGroup"] != spec["ruleGroup"] or target != CONTACT
                 or old["condition"] != "B" or queries.get("A", {}).get("expr") != spec["data"][0]["model"]["expr"]
                 or old.get("isPaused")):
             sys.exit(f"{key} 기존 설정이 다르거나 일시 중지 상태입니다. 덮어쓰지 않았습니다.")
 
 
-def manage(api, install):
+def manage(api, install, kubernetes=False):
     points = [p for p in api(API + "/contact-points") if p.get("name") == CONTACT]
     if len(points) != 1 or points[0].get("type") != "discord" or points[0].get("disableResolveMessage"):
         sys.exit("Bond-Discord 연락처 한 개와 Discord 연동 및 복구 알림 설정을 확인하세요.")
-    specs = {r["uid"]: r for r in (rule(*row) for row in RULES)}
+    group = "bond-k8s-health" if kubernetes else GROUP
+    specs = {}
+    for row in K8S_RULES if kubernetes else RULES:
+        spec = rule(*row)
+        if kubernetes:
+            spec.update(uid="bond37-" + row[0], ruleGroup=group)
+        specs[spec["uid"]] = spec
+    total = len(specs)
     current = read_rules(api)
     validate(current, specs)
     for spec in specs.values():
         expr = spec["data"][0]["model"]["expr"]
         rows = api("/api/datasources/proxy/uid/" + SOURCE + "/api/v1/query?" +
                    urlencode({"query": expr}))["data"]["result"]
+        if kubernetes and not install and not rows:
+            print(spec["title"], "· 지표 없음")
+            continue
         if len(rows) != 1:
             sys.exit("수집 데이터 확인 필요 · " + spec["title"] + " · pipeline 실행 후 재시도하세요.")
         print(spec["title"], "· 조건 충족" if float(rows[0]["value"][1]) > 0 else "· 조건 미충족")
@@ -117,25 +141,29 @@ def manage(api, install):
         current = read_rules(api)
         validate(current, specs)
     count = len(current.keys() & specs.keys())
-    print(f"Bond-Discord · 등록 규칙 {count}/5")
+    print(f"Bond-Discord · 등록 규칙 {count}/{total}")
     if count != len(specs):
-        sys.exit("누락된 규칙이 있습니다. alerts-init 으로 추가하세요.")
+        command = "k8s-init" if kubernetes else "alerts-init"
+        sys.exit(f"누락된 규칙이 있습니다. {command} 으로 추가하세요.")
 
     if not install:
         groups = api("/api/prometheus/grafana/api/v1/rules")["data"]["groups"]
         titles = {s["title"] for s in specs.values()}
-        live = {r["name"]: r for g in groups if g.get("name") == GROUP
+        live = {r["name"]: r for g in groups if g.get("name") == group
                 for r in g.get("rules", []) if r.get("name") in titles}
         for name, row in live.items():
             print(name, row.get("state", "-"), row.get("health", "-"))
-        if len(live) != 5 or any(r.get("health") != "ok" for r in live.values()):
+        if len(live) != total or any(r.get("health") != "ok" for r in live.values()):
             sys.exit("규칙 평가 확인 필요 · 90초 뒤 재시도하거나 Grafana Alert rules를 확인하세요.")
-        print("규칙 평가 5/5 OK · Discord 수신은 채널에서 확인하세요.")
+        print(f"규칙 평가 {total}/{total} OK · Discord 수신은 채널에서 확인하세요.")
 
 
 if __name__ == "__main__":
     try:
-        manage(local_api(), sys.argv[1:] == ["alerts-init"])
+        mode = sys.argv[1:]
+        if mode not in (["alerts-init"], ["alerts-check"], ["k8s-init"], ["k8s-check"]):
+            sys.exit("alerts-init | alerts-check | k8s-init | k8s-check")
+        manage(local_api(), mode[0].endswith("-init"), mode[0].startswith("k8s-"))
     except HTTPError as e:
         sys.exit(f"Grafana 요청 실패 HTTP {e.code} · 로그인, 권한, 규칙 설정을 확인하세요.")
     except (OSError, KeyError, TypeError, ValueError):

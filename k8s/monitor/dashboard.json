@@ -1,10 +1,10 @@
 {
-  "uid": "bond-k8s-36",
-  "title": "채권관리 · Kubernetes 문서 분석",
+  "uid": "bond-k8s-37",
+  "title": "채권관리 · Kubernetes 문서 분석 · 역할별 워커",
   "tags": [
     "bond",
     "kubernetes",
-    "step36"
+    "step37"
   ],
   "timezone": "Asia/Seoul",
   "schemaVersion": 39,
@@ -234,7 +234,7 @@
     },
     {
       "type": "stat",
-      "title": "워커 응답 · 공용 75초",
+      "title": "업무 워커 응답 · 75초",
       "id": 4,
       "gridPos": {
         "x": 18,
@@ -252,9 +252,9 @@
             "type": "prometheus",
             "uid": "bond-prom"
           },
-          "expr": "k8s_bond_worker_recent_pong{job=\"k8s-pipeline\"}",
+          "expr": "k8s_bond_business_worker_recent_pong{job=\"k8s-pipeline\"}",
           "refId": "A",
-          "legendFormat": "워커 응답 · 공용 75초",
+          "legendFormat": "업무 워커 응답 · 75초",
           "instant": true,
           "range": false,
           "editorMode": "code"
@@ -303,7 +303,7 @@
         "graphMode": "none",
         "justifyMode": "center"
       },
-      "description": "실습용 또는 업무용 워커 중 하나 이상이 남긴 공용 응답 표식입니다. 업무용 워커 단독 점검은 bash k8s/monitor/run.sh check 를 사용하세요."
+      "description": "업무 워커의 최근 ping 응답입니다. 작업 성공 여부는 별도 지표로 확인하세요."
     },
     {
       "type": "stat",
@@ -994,7 +994,7 @@
               },
               {
                 "color": "#F58179",
-                "value": 0.000001
+                "value": 1e-06
               }
             ]
           }
@@ -1155,6 +1155,79 @@
           "sort": "desc"
         }
       }
+    },
+    {
+      "type": "stat",
+      "title": "실습 워커 응답 · 75초",
+      "id": 19,
+      "gridPos": {
+        "x": 0,
+        "y": 24,
+        "w": 6,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "bond-prom"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "bond-prom"
+          },
+          "expr": "k8s_bond_practice_worker_recent_pong{job=\"k8s-pipeline\"}",
+          "refId": "A",
+          "legendFormat": "실습 워커 응답 · 75초",
+          "instant": true,
+          "range": false,
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0,
+          "noValue": "수집 확인",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#74C4CF"
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "미실행 또는 미응답",
+                  "color": "gray",
+                  "index": 1
+                },
+                "1": {
+                  "text": "응답 확인",
+                  "color": "#65D5C1",
+                  "index": 0
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "horizontal",
+        "textMode": "value",
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center"
+      },
+      "description": "실습 워커의 최근 ping 응답입니다. 작업 성공 여부는 별도 지표로 확인하세요."
     }
   ]
 }

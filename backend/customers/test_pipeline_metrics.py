@@ -91,3 +91,39 @@ class PipelineTests(TestCase):
         with self.assertRaises(SystemExit):
             check()
         store.assert_not_called()
+
+    @patch.dict("os.environ", BOND_WORKER_ROLE="business")
+    @patch("customers.pipeline_metrics.queue.llen", return_value=0)
+    @patch("customers.pipeline_metrics.queue.exists")
+    def test_worker_roles_are_independent(self, exists, length):
+        for business, practice in [(0, 1), (1, 0), (1, 1), (0, 0)]:
+            keys = {"bond:monitor:worker:business:pong": business,
+                    "bond:monitor:worker:practice:pong": practice}
+            exists.side_effect = keys.__getitem__
+            response = self.client.get("/pipeline-metrics")
+            self.assertContains(response, f"bond_business_worker_recent_pong {business}")
+            self.assertContains(response, f"bond_practice_worker_recent_pong {practice}")
+            self.assertNotContains(response, "bond_worker_recent_pong")
+
+    @patch.dict("os.environ", BOND_WORKER_ROLE="business")
+    @patch("customers.pipeline_metrics.queue.llen", return_value=0)
+    @patch("customers.pipeline_metrics.queue.exists", side_effect=[RedisError(), 1])
+    def test_unreadable_business_pong_is_not_a_zero(self, exists, length):
+        response = self.client.get("/pipeline-metrics")
+        self.assertNotContains(response, "bond_business_worker_recent_pong")
+        self.assertContains(response, "bond_practice_worker_recent_pong 1")
+
+    @patch("config.worker_probe.gethostname", return_value="pod")
+    @patch("config.worker_probe.Redis.from_url")
+    @patch("config.worker_probe.app.control.inspect")
+    def test_probe_only_writes_own_key(self, inspect, store, hostname):
+        from config.worker_probe import check
+        inspect.return_value.ping.return_value = {"bond@pod": {"ok": "pong"}}
+        for role in ("business", "practice", "compose"):
+            with patch.dict("os.environ", BOND_WORKER_ROLE=role):
+                check()
+            suffix = "" if role == "compose" else role + ":"
+            store.return_value.set.assert_called_once_with(f"bond:monitor:worker:{suffix}pong", "1", ex=75)
+            store.reset_mock()
+        with patch.dict("os.environ", BOND_WORKER_ROLE="typo"), self.assertRaises(ValueError):
+            check()

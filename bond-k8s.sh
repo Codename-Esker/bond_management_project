@@ -19,33 +19,25 @@ fi
 k wait --for=condition=Ready node/bond-dev-control-plane --timeout=90s
 case ${1:-} in
   deploy)
+    require_committed_release
     k get namespace bond
-    docker image inspect bond_step29-web:latest >/dev/null
     tmp=$(mktemp -d)
     trap 'rm -rf "$tmp"' EXIT
-    # 커밋된 코드만 포함합니다. DB, 업로드, 환경 파일은 제외합니다.
-    git archive HEAD backend/manage.py 'backend/config/*.py' 'backend/customers/*.py' \
-      'backend/templates/*.html' 'backend/static/*.css' 'backend/static/*.js' \
-      ai_service/app/manual/guides.json | tar -x -C "$tmp"
-    test -f "$tmp/backend/customers/migrations/0015_scanjob.py"
-    test -f "$tmp/backend/templates/registration/login.html"
-    docker build -f k8s/web/Dockerfile -t bond-web:step36-3 "$tmp"
-    kind load docker-image bond-web:step36-3 --name bond-dev
     secret=$(k get secret bond-web-dev-key --ignore-not-found -o name)
     if [[ -z "$secret" ]]; then
       python3 -c "import secrets; print('key=' + secrets.token_urlsafe(64))" > "$tmp/secret.env"
       k create secret generic bond-web-dev-key --from-env-file="$tmp/secret.env"
     fi
-    k apply -f k8s/web/web.yaml
-    k rollout status deployment/bond-web --timeout=180s
+    bash k8s/release.sh web
     k exec deployment/bond-web -- python -c 'import urllib.request as u; print("로그인 화면 HTTP",u.urlopen("http://127.0.0.1:8010/",timeout=5).status)'
     k get pods,svc
     ;;
+  release|history|rollback) bash k8s/release.sh "$@" ;;
   account)
     k exec -it deployment/bond-web -- python manage.py createsuperuser --username demo36 --email demo36@example.invalid
     ;;
   open) k port-forward --address 127.0.0.1 service/bond-web 8040:80 ;;
   start|status) k get deployment,pods,svc ;;
   logs) k logs deployment/bond-web --tail=60 ;;
-  *) echo "사용법: bash bond-k8s.sh start|deploy|account|open|status|logs"; exit 2 ;;
+  *) echo "사용법: bash bond-k8s.sh start|deploy|release|history|rollback|account|open|status|logs"; exit 2 ;;
 esac

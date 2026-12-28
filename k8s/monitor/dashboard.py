@@ -33,7 +33,7 @@ def get_or_create(api, board, create, message=None):
 
 def run(api, create):
     desired = json.loads((HERE / "dashboard.json").read_text(encoding="utf8"))
-    if desired["uid"] != "bond-k8s-36":
+    if desired["uid"] != "bond-k8s-37":
         raise SystemExit("대시보드 UID를 확인하세요.")
     expected = expressions(desired)
     results = {}
@@ -46,7 +46,7 @@ def run(api, create):
     if any(results[x] != 1 for x in expected[:2]):
         raise SystemExit("Kubernetes 수집 대상 확인 필요")
     print("Grafana → Prometheus 조회 성공", len(results), "종")
-    saved = get_or_create(api, desired, create, "STEP 36-7-3 Kubernetes 문서 분석")
+    saved = get_or_create(api, desired, create, "STEP 37 역할별 워커")
     board = saved["dashboard"]
     if board["uid"] != desired["uid"] or board["title"] != desired["title"] or expressions(board) != expected:
         raise SystemExit("같은 UID의 대시보드 구성이 다릅니다. 덮어쓰지 않았습니다.")

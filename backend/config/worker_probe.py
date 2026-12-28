@@ -1,4 +1,5 @@
-"""기존 Docker 점검에서 단일 워커의 최근 pong만 Redis에 표시한다."""
+"""Docker의 기존 키를 유지하고 Kubernetes 워커는 역할별로 응답을 기록한다."""
+import os
 from socket import gethostname
 
 from redis import Redis
@@ -8,13 +9,22 @@ PONG_KEY = "bond:monitor:worker:pong"
 PONG_TTL = 75
 
 
+def pong_key(role):
+    if role == "compose":
+        return PONG_KEY
+    if role not in ("business", "practice"):
+        raise ValueError("Unknown BOND_WORKER_ROLE")
+    return f"bond:monitor:worker:{role}:pong"
+
+
 def check():
+    key = pong_key(os.environ.get("BOND_WORKER_ROLE", "compose"))
     name = "bond@" + gethostname()
     replies = app.control.inspect(destination=[name], timeout=4).ping() or {}
     if replies.get(name, {}).get("ok") != "pong":
         raise SystemExit("Worker ping failed")
     store = Redis.from_url(broker, socket_connect_timeout=1, socket_timeout=1)
-    store.set(PONG_KEY, "1", ex=PONG_TTL)
+    store.set(key, "1", ex=PONG_TTL)
     print("pong")
 
 

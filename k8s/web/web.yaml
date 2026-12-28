@@ -18,7 +18,7 @@ spec:
       automountServiceAccountToken: false
       containers:
         - name: web
-          image: bond-web:step36-3
+          image: bond-web:build-required
           imagePullPolicy: Never
           securityContext:
             runAsNonRoot: true

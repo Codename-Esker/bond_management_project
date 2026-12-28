@@ -1,4 +1,5 @@
 """등록 원본 재분석만 집계한다. 원문, 사용자 및 작업 ID는 조회하지 않는다."""
+import os
 from datetime import timedelta
 
 from django.utils import timezone
@@ -10,7 +11,7 @@ from django.views.decorators.http import require_GET
 from redis import Redis, RedisError
 
 from config.celery import broker
-from config.worker_probe import PONG_KEY
+from config.worker_probe import pong_key
 from .models import ScanJob
 
 queue = Redis.from_url(broker, socket_connect_timeout=0.5, socket_timeout=0.5)
@@ -93,12 +94,16 @@ def pipeline_metrics(request):
                   "# HELP bond_queue_depth Waiting messages in the default Celery queue.",
                   "# TYPE bond_queue_depth gauge", f"bond_queue_depth {depth}"]
 
-        try:
-            fresh = queue.exists(PONG_KEY)
-        except (RedisError, OSError):
-            pass  # 응답 표식 조회 오류는 워커 중단과 구분한다.
-        else:
-            gauge(lines, "bond_worker_recent_pong", "At least one Worker pong in 75 seconds.", int(fresh))
+        kubernetes = os.environ.get("BOND_WORKER_ROLE") == "business"
+        roles = ("business", "practice") if kubernetes else ("compose",)
+        for role in roles:
+            try:
+                fresh = queue.exists(pong_key(role))
+            except (RedisError, OSError):
+                continue  # 조회 실패는 응답 없음(0)과 구분합니다.
+            prefix = f"{role}_" if kubernetes else ""
+            gauge(lines, f"bond_{prefix}worker_recent_pong",
+                  f"Recent {role} worker pong within 75 seconds.", int(fresh))
 
     operation_metrics(lines, data)
     duration(lines, "bond_scan_wait_seconds", "Time from record creation to worker start.",

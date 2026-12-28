@@ -32,6 +32,11 @@ for status in ("DONE","REVIEW","FAILED"):
 if metric("queue_read_ok")!=1:
     raise SystemExit("Redis 조회 실패")
 print("Redis 대기",int(metric("queue_depth")))
+if ("k8s_bond_business_worker_recent_pong", "") not in data:
+    raise SystemExit("업무 워커 전용 지표 누락 · STEP 37 배포 버전과 Redis 접근을 확인하세요.")
+if metric("business_worker_recent_pong") != 1:
+    raise SystemExit("업무 워커 75초 내 응답 없음")
+print("실습 워커", "응답 확인" if data.get(("k8s_bond_practice_worker_recent_pong", "")) == 1 else "미확인")
 for kind in ("wait","total"):
     name="scan_"+kind+"_seconds"
     n=metric(name+"_count")

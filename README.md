@@ -170,27 +170,41 @@ python manage.py runserver 127.0.0.1:8010
 
 ## Kubernetes 설정 변경과 점검
 
-기존 실행 명령은 그대로 사용합니다. PostgreSQL 웹과 분석 워커는 kubectl 내장 Kustomize로 공통 설정을 합칩니다. **`k8s/pg/web.yaml`과 `k8s/bridge/worker.yaml`만 따로 적용하면 설정이 누락됩니다.** 배포에는 각각 `bash k8s/pg/run.sh deploy`, `bash k8s/bridge/run.sh deploy`를 사용합니다. DB 실습 배포는 기존처럼 데모 데이터를 준비합니다.
+### STEP 37 · 기존 통합 환경의 버전 갱신
+
+일반 시작과 점검은 기존처럼 `bash bond-start.sh start`, `bash bond-start.sh check`로 실행합니다. 이 명령은 새 앱 이미지를 배포하지 않습니다. STEP 36 클러스터는 처음에 역할별 지표가 없으므로 아래 갱신이 먼저 필요합니다.
+
+1. 기존 kind 환경에 PostgreSQL, Redis, AI 연결, 업무 웹과 워커가 준비되어 있는지 확인합니다. 실행 중인 문서 작업을 마치고 DB 백업을 별도로 확보합니다. Pod 교체 중에는 서비스가 잠시 중단될 수 있고 웹 시작 시 Django 마이그레이션이 실행됩니다.
+2. 백엔드, 매뉴얼 데이터, Kubernetes 배포 파일을 검토하고 커밋합니다. 미커밋 변경이 있으면 빌드가 중단됩니다. 기반 이미지 `bond_step29-web:latest`는 로컬 Docker에 있어야 합니다.
+3. `bash bond-k8s.sh release`로 업무 워커와 PostgreSQL 웹을 갱신합니다. 실습 워커가 이미 있으면 함께 갱신합니다. 기본 SQLite 웹은 별도 실습 환경으로 `bash bond-k8s.sh deploy`를 사용합니다.
+4. 배포 직전 출력되는 대상별 복원 명령과 이전 리비전을 따로 기록합니다. 배포 시 커밋 앞 12자리와 기반 이미지 ID 앞 12자리로 태그를 만들고 각 Pod의 실행 상태와 이미지 태그를 대조한 뒤 이미지 ID를 출력합니다. 순차 배포 중 실패하면 앞서 성공한 대상은 변경된 상태로 남습니다.
+5. Prometheus 수집 후 `bash bond-start.sh start`로 역할별 대시보드 19개 패널을 등록합니다. 새 UID는 `bond-k8s-37`입니다. 기존 36 대시보드는 보존하되 업무 상태 판정에 사용하지 않습니다.
+
+### 장애 감지와 알림
+
+업무용과 실습용 응답은 Redis에 각각 75초간 유지됩니다. 업무용 표식이 만료되면 실습용 응답과 무관하게 미응답으로 표시합니다. 실습용 미응답은 업무 장애 알림에서 제외합니다. 응답 표식은 분석 성공을 보장하지 않으므로 대기시간과 실패율도 확인합니다.
+
+Grafana에서 기존 Bond-Discord 연락처가 준비된 경우에만 `python3 docker/grafana/alerts.py k8s-init`으로 별도 그룹을 등록합니다. 등록 후 실제 Discord 알림이 발생할 수 있습니다. 역할별 지표가 수집되는 정상 상태에서 등록하고, 평가 후 `python3 docker/grafana/alerts.py k8s-check`로 점검합니다. 업무 워커 미응답, Redis 조회 실패, 지표 누락을 각각 1분 지속 시 알립니다. 수집·평가·발송 주기가 추가됩니다. 실습 환경을 장시간 끌 때는 Grafana에서 계획 정지 시간을 설정합니다.
+
+### 이전 버전 복원
+
+`bash bond-k8s.sh history bridge`로 리비전과 이미지 목록을 확인합니다. 예를 들어 업무 워커의 정상 리비전이 3이었다면 `bash bond-k8s.sh rollback bridge 3`을 실행합니다. 대상은 `bridge`(업무 워커), `pg`(업무 웹), `queue`(실습 워커), `web`(기본 웹)입니다. 리비전 번호는 대상마다 다릅니다.
+
+복원은 해당 Deployment의 Pod 템플릿에만 적용됩니다. 이전 ReplicaSet, 노드 이미지와 해시가 붙은 ConfigMap이 남아 있어야 합니다. DB, Secret, Grafana 설정은 별도 관리합니다. STEP 36으로 복원하면 새 워커 지표가 사라지므로 알림과 점검 화면도 확인합니다.
+
+### 변경할 파일
 
 | 변경할 내용 | 먼저 확인할 파일 |
 |---|---|
-| 셸 명령의 클러스터와 네임스페이스 | [common.sh](k8s/common.sh) |
-| Django 공통 이미지, 포트, 자원 및 보안 설정 | [web/web.yaml](k8s/web/web.yaml) |
-| PostgreSQL 웹의 이름, 선택자, 호스트와 시작 명령 | [pg/kustomization.yaml](k8s/pg/kustomization.yaml), [pg/web.yaml](k8s/pg/web.yaml) |
-| 웹과 워커의 DB 주소, 사용자, DB 이름 및 Secret 참조 | [postgres-env/kustomization.yaml](k8s/postgres-env/kustomization.yaml) |
-| PostgreSQL 서버 자체의 초기화 및 저장소 | [pg/db.yaml](k8s/pg/db.yaml) |
-| 분석 워커와 실습용 워커의 개별 설정 | [bridge/worker.yaml](k8s/bridge/worker.yaml), [queue/worker.yaml](k8s/queue/worker.yaml) |
-| Grafana 등록, 공통 자원 지표, GPU 지표 | [dashboard.py](k8s/monitor/dashboard.py), [resource_graph.py](k8s/monitor/resource_graph.py), [integrated.py](k8s/monitor/integrated.py) |
+| 클러스터 설정, 버전 배포와 실행 이미지 검증 | [common.sh](k8s/common.sh), [release.sh](k8s/release.sh), [verify_image.py](k8s/verify_image.py) |
+| 기본 웹과 PostgreSQL 웹의 차이 | [web/web.yaml](k8s/web/web.yaml), [pg/web.yaml](k8s/pg/web.yaml) |
+| 공통 DB 연결값 | [postgres-env/kustomization.yaml](k8s/postgres-env/kustomization.yaml) |
+| 분석 워커와 실습용 워커 | [bridge/worker.yaml](k8s/bridge/worker.yaml), [queue/worker.yaml](k8s/queue/worker.yaml) |
+| 역할별 응답과 경보 | [worker_probe.py](backend/config/worker_probe.py), [pipeline_metrics.py](backend/customers/pipeline_metrics.py), [alerts.py](docker/grafana/alerts.py) |
 
-프로젝트 루트에서 아래 명령으로 최종 설정만 출력합니다. 클러스터에 적용하지 않습니다. 웹과 분석 워커에서 BOND_DB와 BOND_PG_HOST가 동일하고 비밀번호가 Secret을 참조하는지 확인합니다. DB 설정은 각 배포의 첫 컨테이너에 추가되므로 컨테이너 순서나 배포 이름을 바꿀 때도 확인합니다.
+DB 설정은 이름이 web 또는 worker인 컨테이너에만 연결합니다. 비밀번호는 Secret에 유지합니다. Python 파일과 DB 환경값은 Kustomize가 내용에 따라 ConfigMap 이름을 바꾸므로 배포 시 변경된 Pod가 교체됩니다. 복원용 이전 ConfigMap은 자동 삭제하지 않습니다.
 
-```bash
-kubectl kustomize k8s/web
-kubectl kustomize k8s/pg
-kubectl kustomize k8s/bridge
-```
-
-`k8s/pg`의 출력에는 PostgreSQL 웹과 서비스만, `k8s/bridge`에는 분석 워커만 포함됩니다. DB와 AI 서비스는 각 실행 스크립트가 준비 순서에 맞춰 별도로 배포합니다. 기본 웹과 대기열 실습은 유지합니다. [최초 실습 파일](k8s/test/deployment.yaml)에는 bond 네임스페이스 선언도 포함됩니다.
+`kubectl kustomize k8s/pg` 등으로 설정을 미리 볼 수 있습니다. 미리보기의 `build-required`는 배포 시 실제 태그로 대체됩니다. 개별 YAML을 직접 적용하지 마세요. 최초 실습 구축은 기존 단계별 스크립트를 사용합니다. [첫 실습 파일](k8s/test/deployment.yaml)에 bond 네임스페이스 선언이 포함됩니다. 클러스터 없이 검증하려면 kubectl과 PyYAML이 있는 환경에서 `python3 k8s/test_release.py`를 실행합니다.
 
 <a id="maintenance"></a>
 

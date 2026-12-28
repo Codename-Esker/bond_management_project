@@ -11,6 +11,7 @@ check() {
 }
 case ${1:-} in
   deploy)
+    require_committed_release
     ready bond-pg-web
     ready bond-redis
     bash ../pg/run.sh read
@@ -24,9 +25,7 @@ case ${1:-} in
       if [[ $i == 12 ]]; then echo "ai 주소 확인 실패 · 웹 변경 중지"; exit 1; fi
       sleep 3
     done
-    k create configmap bond-bridge36 --from-file=bridge36.py --dry-run=client -o yaml | k apply -f -
-    k apply -k .
-    ready bond-pg-worker
+    bash ../release.sh bridge
     health bond-pg-worker
     k set env deployment/bond-pg-web BOND_IN_COMPOSE=1 BOND_REDIS=redis://bond-redis:6379/0
     ready bond-pg-web

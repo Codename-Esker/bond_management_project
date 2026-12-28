@@ -8,13 +8,12 @@ check_queue() {
 }
 case ${1:-} in
   deploy)
+    require_committed_release
     k rollout status deployment/bond-web --timeout=60s
     k get secret bond-web-dev-key -o name
     k apply -f redis.yaml
     k rollout status deployment/bond-redis --timeout=120s
-    k create configmap bond-queue-probe --from-file=queue_probe.py --dry-run=client -o yaml | k apply -f -
-    k apply -f worker.yaml
-    k rollout status deployment/bond-worker --timeout=180s
+    bash ../release.sh queue
     check_queue
     k get pods,svc
     ;;
