@@ -10,10 +10,8 @@ from contextlib import contextmanager
 from pathlib import Path
 from threading import Thread
 from statistics import mean
-from urllib.error import HTTPError
-from urllib.parse import urlencode
 
-from resource_graph import DS, NODE, SOURCE, configure, local_api, relay, sample, send
+from resource_graph import collect, configure, local_api, sample, show_dashboard
 
 UID = "bond-lab-gpu36"
 GPU = ["gpu_avg", "gpu_peak", "vram_peak_mib", "vram_percent", "temp_peak", "power_peak"]
@@ -76,49 +74,9 @@ def snapshot(samples):
 
 
 def dashboard(api, create):
-    def query(expr):
-        return api(SOURCE + urlencode({"query":expr}))["data"]["result"]
-    up = query('up{job="bond-lab-resources"}')
-    if len(up) != 1 or up[0]["value"][1] != "1":
-        return False
-    raw = query('{job="bond-lab-resources",__name__=~"bond_lab_.+"}')
-    keys = GPU + ["node_cpu_m","node_memory_mib","pod_cpu_m","pod_memory_mib","ready","restarts"]
-    titles = ["GPU 평균 사용률 (%)","GPU 최대 사용률 (%)","최대 VRAM (MiB)","최대 VRAM 점유율 (%)",
-              "GPU 최고 온도 (°C)","GPU 최대 전력 (W)","노드 CPU (m)","노드 메모리 (MiB)",
-              "Pod CPU (m)","Pod 메모리 (MiB)","Pod 준비 상태 (1 정상)","Pod별 재시작 누계"]
-    panels, groups = [], []
-    for i, key in enumerate(keys):
-        name = "bond_lab_" + key
-        rows = [r for r in raw if r["metric"]["__name__"] == name]
-        if not rows:
-            return False
-        if i >= 8:
-            groups.append({r["metric"]["pod"] for r in rows})
-        expr = name + '{job="bond-lab-resources"}'
-        legend = "GPU 0 · 최근 30초" if i < 6 else NODE if i < 8 else "{{pod}}"
-        target = dict(refId="A",expr=expr,legendFormat=legend,datasource=DS)
-        panels.append(dict(id=i+1,type="timeseries",title=titles[i],datasource=DS,targets=[target],
-                           gridPos=dict(x=12*(i%2),y=8*(i//2),w=12,h=8),
-                           fieldConfig={"defaults":{"min":0,"unit":"none"},"overrides":[]}))
-    if any(g != groups[0] for g in groups):
-        return False
-    board = dict(uid=UID,title="채권관리 · Kubernetes와 GPU 통합 측정",schemaVersion=39,
-                 timezone="Asia/Seoul",refresh="15s",time={"from":"now-15m","to":"now"},panels=panels)
-    route = "/api/dashboards/uid/" + UID
-    try:
-        saved = api(route)
-    except HTTPError as e:
-        if not create or e.code != 404:
-            raise
-        api("/api/dashboards/db", {"dashboard":board,"overwrite":False})
-        saved = api(route)
-    def expressions(items):
-        return [p["targets"][0]["expr"] for p in items]
-    if expressions(saved["dashboard"]["panels"]) != expressions(panels):
-        sys.exit("기존 화면과 구성이 달라 중단했습니다.")
-    print(f"PASS · GPU 6종 · Kubernetes 6종 · Pod {len(groups[0])}개 · 패널 12개")
-    print("http://127.0.0.1:3000" + saved["meta"]["url"], flush=True)
-    return True
+    titles = ["GPU 평균 사용률 (%)", "GPU 최대 사용률 (%)", "최대 VRAM (MiB)",
+              "최대 VRAM 점유율 (%)", "GPU 최고 온도 (°C)", "GPU 최대 전력 (W)"]
+    return show_dashboard(api, create, UID, "채권관리 · Kubernetes와 GPU 통합 측정", dict(zip(GPU, titles)))
 
 
 def main(mode):
@@ -134,23 +92,8 @@ def main(mode):
             configure(False)
             return
         api = local_api()
-        with gpu_stream() as samples, relay(snapshot(samples)) as process:
-            configure(True)
-            try:
-                for _ in range(12):
-                    time.sleep(5)
-                    send(process,snapshot(samples))
-                    if dashboard(api,True):
-                        break
-                else:
-                    sys.exit("수집 확인 시간 초과")
-                print("통합 측정 중 · 종료 Ctrl+C",flush=True)
-                while True:
-                    time.sleep(10)
-                    send(process,snapshot(samples))
-            finally:
-                configure(False)
-                print("임시 수집 설정 제거 · 재로드 요청 완료")
+        with gpu_stream() as samples:
+            collect(api, lambda: snapshot(samples), dashboard, 10)
 
 
 if __name__ == "__main__":

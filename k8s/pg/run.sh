@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")"
-export KUBECONFIG="$HOME/.kube/bond-dev.yaml"
-k() { kubectl --context kind-bond-dev -n bond "$@"; }
+source ../common.sh
 db_ready() { k rollout status deployment/bond-pg36 --timeout=240s; }
 probe() { k exec -i deployment/bond-pg-web -- env PROBE_WRITE="$1" python - < verify.py; }
 uid() { k get pod -l app=bond-pg36 -o jsonpath='{.items[0].metadata.uid}'; }
@@ -22,7 +21,7 @@ case ${1:-} in
     fi
     k apply -f db.yaml
     db_ready
-    k apply -f web.yaml
+    k apply -k .
     k rollout status deployment/bond-pg-web --timeout=180s
     k exec deployment/bond-pg-web -- python manage.py seed_demo
     probe yes

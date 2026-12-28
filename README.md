@@ -4,6 +4,7 @@
 
 - [설치와 사용 방법](#start)
 - [업무별 수정 안내](#maintenance)
+- [Kubernetes 설정 변경과 점검](#k8s-settings)
 - [STEP 17–23 · 채권관리 업무 지원](#ai)
 - [STEP 19 · Qwen 한국어 문서 추론](#step19)
 - [채권 관리 시스템 · STEP 12](#step12)
@@ -164,6 +165,32 @@ python manage.py runserver 127.0.0.1:8010
 - 기존 계약에 없는 계약번호, 금리, 총회차는 Django 관리자에서 입력할 수 있습니다. JSON 약정 행에 원 단위 정수 principal과 interest를 함께 제공하면 두 값의 합이 amount와 같은지 검사합니다. 구분 자료가 없으면 추정하지 않습니다. 기존 약정은 웹 가져오기에서 변경할 수 없습니다.
 - 선택 사항으로 `python manage.py seed_report_demo --owner cha`를 실행하면 DEMO-REPORT 실습 고객과 계약 2건, 모의 점수 2회, 타기관 대출 3건, 모의 입금 16건을 생성합니다. 기존 회원을 수정하지 않으며 재실행해도 데모를 덮어쓰지 않습니다. 모의 입금도 기간별 통계에 포함됩니다. 자료 기준일이 지난 후에는 입금 확인 대기로 표시될 수 있습니다.
 - 기존 2026년 실습 회원용 `python manage.py seed_credit_reports`는 1~10번 중 4번을 제외한 모의 보고서에 예시 점수 이력을 보충합니다. 실습용 DB에서만 실행하세요.
+
+<a id="k8s-settings"></a>
+
+## Kubernetes 설정 변경과 점검
+
+기존 실행 명령은 그대로 사용합니다. PostgreSQL 웹과 분석 워커는 kubectl 내장 Kustomize로 공통 설정을 합칩니다. **`k8s/pg/web.yaml`과 `k8s/bridge/worker.yaml`만 따로 적용하면 설정이 누락됩니다.** 배포에는 각각 `bash k8s/pg/run.sh deploy`, `bash k8s/bridge/run.sh deploy`를 사용합니다. DB 실습 배포는 기존처럼 데모 데이터를 준비합니다.
+
+| 변경할 내용 | 먼저 확인할 파일 |
+|---|---|
+| 셸 명령의 클러스터와 네임스페이스 | [common.sh](k8s/common.sh) |
+| Django 공통 이미지, 포트, 자원 및 보안 설정 | [web/web.yaml](k8s/web/web.yaml) |
+| PostgreSQL 웹의 이름, 선택자, 호스트와 시작 명령 | [pg/kustomization.yaml](k8s/pg/kustomization.yaml), [pg/web.yaml](k8s/pg/web.yaml) |
+| 웹과 워커의 DB 주소, 사용자, DB 이름 및 Secret 참조 | [postgres-env/kustomization.yaml](k8s/postgres-env/kustomization.yaml) |
+| PostgreSQL 서버 자체의 초기화 및 저장소 | [pg/db.yaml](k8s/pg/db.yaml) |
+| 분석 워커와 실습용 워커의 개별 설정 | [bridge/worker.yaml](k8s/bridge/worker.yaml), [queue/worker.yaml](k8s/queue/worker.yaml) |
+| Grafana 등록, 공통 자원 지표, GPU 지표 | [dashboard.py](k8s/monitor/dashboard.py), [resource_graph.py](k8s/monitor/resource_graph.py), [integrated.py](k8s/monitor/integrated.py) |
+
+프로젝트 루트에서 아래 명령으로 최종 설정만 출력합니다. 클러스터에 적용하지 않습니다. 웹과 분석 워커에서 BOND_DB와 BOND_PG_HOST가 동일하고 비밀번호가 Secret을 참조하는지 확인합니다. DB 설정은 각 배포의 첫 컨테이너에 추가되므로 컨테이너 순서나 배포 이름을 바꿀 때도 확인합니다.
+
+```bash
+kubectl kustomize k8s/web
+kubectl kustomize k8s/pg
+kubectl kustomize k8s/bridge
+```
+
+`k8s/pg`의 출력에는 PostgreSQL 웹과 서비스만, `k8s/bridge`에는 분석 워커만 포함됩니다. DB와 AI 서비스는 각 실행 스크립트가 준비 순서에 맞춰 별도로 배포합니다. 기본 웹과 대기열 실습은 유지합니다. [최초 실습 파일](k8s/test/deployment.yaml)에는 bond 네임스페이스 선언도 포함됩니다.
 
 <a id="maintenance"></a>
 

@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-export KUBECONFIG="$HOME/.kube/bond-dev.yaml"
-k() { kubectl --context kind-bond-dev -n bond "$@"; }
+source k8s/common.sh
 prom=bond_step29-prometheus-1
 case ${1:-} in
   deploy)

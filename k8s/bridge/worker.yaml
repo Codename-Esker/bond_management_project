@@ -1,3 +1,4 @@
+# DB 연결 정보는 ../postgres-env에서 추가합니다. 배포는 run.sh deploy를 사용합니다.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -29,15 +30,8 @@ spec:
             - {name: PYTHONPATH, value: /bridge:/project/backend}
             - {name: BOND_IN_COMPOSE, value: "1"}
             - {name: BOND_REDIS, value: "redis://bond-redis:6379/0"}
-            - {name: BOND_DB, value: postgres}
-            - {name: BOND_PG_HOST, value: bond-pg36}
-            - {name: BOND_PG_NAME, value: bond_lab}
-            - {name: BOND_PG_USER, value: bond_app}
             - {name: DJANGO_DEBUG, value: "1"}
             - {name: TZ, value: Asia/Seoul}
-            - name: BOND_PG_PASSWORD
-              valueFrom:
-                secretKeyRef: {name: bond-pg36-auth, key: app}
             - name: DJANGO_SECRET_KEY
               valueFrom:
                 secretKeyRef: {name: bond-web-dev-key, key: key}

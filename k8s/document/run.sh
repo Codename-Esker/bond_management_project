@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")"
-export KUBECONFIG="$HOME/.kube/bond-dev.yaml"
-k() { kubectl --context kind-bond-dev -n bond "$@"; }
+source ../common.sh
 case ${1:-} in
   inspect|test)
     k rollout status deployment/bond-pg-worker --timeout=90s

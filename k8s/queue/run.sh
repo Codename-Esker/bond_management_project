@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")"
-export KUBECONFIG="$HOME/.kube/bond-dev.yaml"
+source ../common.sh
 export KIND_EXPERIMENTAL_PROVIDER=docker
-k() { kubectl --context kind-bond-dev -n bond "$@"; }
 check_queue() {
   k exec -i deployment/bond-web -- env BOND_REDIS=redis://bond-redis:6379/0 python - < queue_probe.py
 }

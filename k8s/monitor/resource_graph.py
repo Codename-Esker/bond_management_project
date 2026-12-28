@@ -6,14 +6,12 @@ import sys
 import time
 from contextlib import contextmanager
 from pathlib import Path
-from urllib.error import HTTPError
 from urllib.parse import urlencode
 
+from dashboard import SOURCE, expressions, get_or_create, local_api
 from resources import NODE, get, usage
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "docker/grafana"))
-from alerts import local_api
 
 CONFIG = ROOT / "docker/prometheus.yml"
 PROM = "bond_step29-prometheus-1"
@@ -25,7 +23,6 @@ JOB = """  # BEGIN bond-lab-resources
   # END bond-lab-resources
 """
 UID = "bond-lab-resources"
-SOURCE = "/api/datasources/proxy/uid/bond-prom/api/v1/query?"
 DS = {"type": "prometheus", "uid": "bond-prom"}
 
 
@@ -152,45 +149,79 @@ def relay(first):
             process.wait(timeout=5)
 
 
-def dashboard(api, create):
-    up = api(SOURCE + urlencode({"query": 'up{job="bond-lab-resources"}'}))["data"]["result"]
+# 지표 순서가 대시보드의 표시 순서입니다.
+RESOURCE_METRICS = {
+    "node_cpu_m": "노드 CPU (m)", "node_memory_mib": "노드 메모리 (MiB)",
+    "pod_cpu_m": "Pod CPU (m)", "pod_memory_mib": "Pod 메모리 (MiB)",
+    "ready": "Pod 준비 상태 (1 정상)", "restarts": "Pod별 재시작 누계",
+}
+
+
+def show_dashboard(api, create, uid, title, gpu=None):
+    def query(expr):
+        return api(SOURCE + urlencode({"query": expr}))["data"]["result"]
+
+    up = query('up{job="bond-lab-resources"}')
     if len(up) != 1 or up[0]["value"][1] != "1":
         return False
-    panels = []
-    keys = ["node_cpu_m", "node_memory_mib", "pod_cpu_m", "pod_memory_mib", "ready", "restarts"]
-    titles = ["노드 CPU (m)", "노드 메모리 (MiB)", "Pod CPU (m)", "Pod 메모리 (MiB)",
-              "Pod 준비 상태 (1 정상)", "Pod별 재시작 누계"]
-    groups = []
-    for i, key in enumerate(keys):
-        expr = 'bond_lab_' + key + '{job="bond-lab-resources"}'
-        rows = api(SOURCE + urlencode({"query": expr}))["data"]["result"]
+    # GPU 통합 측정은 한 번에 수집해 같은 시점의 값을 비교합니다.
+    raw = query('{job="bond-lab-resources",__name__=~"bond_lab_.+"}') if gpu else None
+    metrics = {**(gpu or {}), **RESOURCE_METRICS}
+    height, unit = (8, "none") if gpu else (9, "short")
+    panels, groups = [], []
+    for i, (key, label) in enumerate(metrics.items()):
+        name = "bond_lab_" + key
+        expr = name + '{job="bond-lab-resources"}'
+        rows = [r for r in raw if r["metric"]["__name__"] == name] if gpu else query(expr)
         if not rows:
             return False
-        if i >= 2:
+        if gpu and key in gpu:
+            legend = "GPU 0 · 최근 30초"
+        elif key.startswith("node_"):
+            legend = NODE
+        else:
+            legend = "{{pod}}"
             groups.append({r["metric"]["pod"] for r in rows})
-        target = dict(refId="A", expr=expr, legendFormat=NODE if i < 2 else "{{pod}}", datasource=DS)
-        panels.append(dict(id=i+1, title=titles[i], type="timeseries", datasource=DS,
-                           gridPos=dict(x=12*(i%2), y=9*(i//2), w=12, h=9), targets=[target],
-                           fieldConfig={"defaults":{"min":0,"unit":"short"},"overrides":[]}))
-    if not all(group == groups[0] for group in groups):
+        target = dict(refId="A", expr=expr, legendFormat=legend, datasource=DS)
+        panels.append(dict(id=i+1, title=label, type="timeseries", datasource=DS,
+                           gridPos=dict(x=12*(i%2), y=height*(i//2), w=12, h=height), targets=[target],
+                           fieldConfig={"defaults":{"min":0,"unit":unit},"overrides":[]}))
+    if any(group != groups[0] for group in groups):
         return False
-    board = dict(uid=UID, title="채권관리 · Kubernetes 자원 추이", schemaVersion=39,
-                 timezone="Asia/Seoul", refresh="15s", time={"from":"now-15m","to":"now"}, panels=panels)
-    route = "/api/dashboards/uid/" + UID
-    try:
-        saved = api(route)
-    except HTTPError as exc:
-        if not create or exc.code != 404:
-            raise
-        api("/api/dashboards/db", {"dashboard": board, "overwrite": False})
-        saved = api(route)
-    def expressions(b):
-        return [t["expr"] for p in b["panels"] for t in p["targets"]]
-    if expressions(saved["dashboard"]) != expressions(board) or len(saved["dashboard"]["panels"]) != 6:
+    board = dict(uid=uid, title=title, schemaVersion=39, timezone="Asia/Seoul",
+                 refresh="15s", time={"from":"now-15m","to":"now"}, panels=panels)
+    saved = get_or_create(api, board, create)
+    existing = saved["dashboard"]
+    if expressions(existing) != expressions(board) or len(existing["panels"]) != len(panels):
         sys.exit("기존 대시보드 구성 확인 필요 · 덮어쓰지 않았습니다.")
-    print("PASS · 자원 지표 6종 · Pod", len(groups[0]), "개 · Grafana 패널 6개")
-    print("http://127.0.0.1:3000" + saved["meta"]["url"])
+    summary = "GPU 6종 · Kubernetes 6종" if gpu else "자원 지표 6종"
+    print(f"PASS · {summary} · Pod {len(groups[0])}개 · Grafana 패널 {len(panels)}개")
+    print("http://127.0.0.1:3000" + saved["meta"]["url"], flush=True)
     return True
+
+
+def dashboard(api, create):
+    return show_dashboard(api, create, UID, "채권관리 · Kubernetes 자원 추이")
+
+
+def collect(api, read_sample, check_dashboard, interval):
+    with relay(read_sample()) as process:
+        configure(True)
+        try:
+            for _ in range(12):
+                time.sleep(5)
+                send(process, read_sample())
+                if check_dashboard(api, True):
+                    break
+            else:
+                sys.exit("60초 이상 수집 불완전 · 자원 설정 복원")
+            print(f"{interval}초 간격 측정 중 · 종료 Ctrl+C", flush=True)
+            while True:
+                time.sleep(interval)
+                send(process, read_sample())
+        finally:
+            configure(False)
+            print("임시 수집 설정 제거 · 재로드 요청 완료")
 
 
 def main(mode):
@@ -205,24 +236,7 @@ def main(mode):
         if mode == "restore":
             configure(False)
             return
-        api = local_api()
-        with relay(sample()) as process:
-            configure(True)
-            try:
-                for _ in range(12):
-                    time.sleep(5)
-                    send(process, sample())
-                    if dashboard(api, True):
-                        break
-                else:
-                    sys.exit("60초 이상 수집 불완전 · 자원 설정 복원")
-                print("15초 간격 측정 중 · 종료 Ctrl+C", flush=True)
-                while True:
-                    time.sleep(15)
-                    send(process, sample())
-            finally:
-                configure(False)
-                print("자원 수집 설정 제거 · 기존 구성 재로드 요청 완료")
+        collect(local_api(), sample, dashboard, 15)
 
 
 if __name__ == "__main__":

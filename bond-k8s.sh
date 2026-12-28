@@ -2,9 +2,8 @@
 # STEP 36-3 로컬 kind 실습 전용
 set -euo pipefail
 cd "$(dirname "$0")"
-export KUBECONFIG="$HOME/.kube/bond-dev.yaml"
+source k8s/common.sh
 export KIND_EXPERIMENTAL_PROVIDER=docker
-k() { kubectl --context kind-bond-dev -n bond "$@"; }
 docker info >/dev/null 2>&1 || { echo "Docker Desktop 실행 후 WSL 연동을 확인하세요."; exit 1; }
 test -s "$KUBECONFIG" || { echo "bond-dev.yaml 설정 파일이 없습니다."; exit 1; }
 if [[ ${1:-} == start ]]; then

@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")"
-export KUBECONFIG="$HOME/.kube/bond-dev.yaml"
-k() { kubectl --context kind-bond-dev -n bond "$@"; }
+source ../common.sh
 k get nodes -o 'custom-columns=NODE:.metadata.name,GPU:.status.allocatable.nvidia\.com/gpu'
 docker inspect -f 'Compose AI · {{.State.Status}}' bond_step29-ai-1
 python3 probe.py 127.0.0.1 health

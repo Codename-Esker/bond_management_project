@@ -2,7 +2,7 @@
 # WSL 실습용 · 기존 클러스터만 사용합니다.
 set -euo pipefail
 cd "$(dirname "$0")"
-export KUBECONFIG="$HOME/.kube/bond-dev.yaml"
+source k8s/common.sh
 mode=${1:-start}
 case "$mode" in
   start|check) ;;
@@ -14,7 +14,6 @@ for f in bond-k8s.sh bond-docker.sh docker/prometheus.yml k8s/monitor/{run.sh,co
 done
 exec 9>"${XDG_RUNTIME_DIR:-$HOME}/.bond-dev-start.lock"
 flock -n 9 || stop_with_message "다른 통합 점검이 진행 중입니다."
-k() { kubectl --context kind-bond-dev -n bond "$@"; }
 echo "[1/4] Docker Desktop과 WSL 연결 확인"
 for i in {1..30}; do
   if command -v kubectl >/dev/null && timeout 4 docker info >/dev/null 2>&1; then break; fi

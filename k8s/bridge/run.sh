@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")"
-export KUBECONFIG="$HOME/.kube/bond-dev.yaml"
-k() { kubectl --context kind-bond-dev -n bond "$@"; }
+source ../common.sh
 ready() { k rollout status "deployment/$1" --timeout=180s; }
 health() { k exec -i "deployment/$1" -- python - ai health < ../ai/probe.py; }
 check() {
@@ -26,7 +25,7 @@ case ${1:-} in
       sleep 3
     done
     k create configmap bond-bridge36 --from-file=bridge36.py --dry-run=client -o yaml | k apply -f -
-    k apply -f worker.yaml
+    k apply -k .
     ready bond-pg-worker
     health bond-pg-worker
     k set env deployment/bond-pg-web BOND_IN_COMPOSE=1 BOND_REDIS=redis://bond-redis:6379/0
