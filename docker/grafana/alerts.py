@@ -10,7 +10,8 @@ from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_ope
 ROOT = "http://127.0.0.1:3000"
 API = "/api/v1/provisioning"
 CONTACT = "Bond-Discord"
-FOLDER = "bond-ops-35"
+FOLDER = "bond-ops-35"  # 기존 UID는 유지합니다.
+FOLDER_TITLE = "Bond Operations"
 GROUP = "bond-health"
 SOURCE = "bond-prom"
 # 모든 식은 이상이 있으면 양수가 되는 단일 시계열이다.
@@ -41,6 +42,19 @@ K8S_RULES = [
      f"max(absent({REDIS})) or (max(absent({BUSINESS})) and (max({REDIS}) == 1)) or vector(0)",
      "1m", "Prometheus 수집 대상, 웹 서버와 Redis 응답 표식 조회를 확인하세요."),
 ]
+
+
+def discord_template():
+    """연락처의 Message 필드용. 웹훅 주소를 읽거나 변경하지 않습니다."""
+    return """{{ range .Alerts.Firing }}🔴 장애 발생 · {{ .Labels.alertname }}
+{{ .Annotations.summary }}
+{{ end }}{{ range .Alerts.Resolved }}🟢 경보 해제 · {{ .Labels.alertname }}
+{{ if or (eq .Labels.grafana_state_reason "NoData") (eq .Labels.grafana_state_reason "MissingSeries") }}지표 수집이 끊겼습니다. 실제 복구 여부를 확인하세요.
+{{ else if eq .Labels.alertname "Bond · Kubernetes 워커 지표 누락" }}지표 누락 조건이 해제되었습니다. 업무 워커와 Redis 상태도 확인하세요.
+{{ else if or (eq .Labels.alertname "Bond · Kubernetes 업무 워커 미응답") (eq .Labels.alertname "Bond · 워커 응답 지연") }}워커 응답 경보가 해제되었습니다. 대기 중인 문서의 처리 결과도 확인하세요.
+{{ else if or (eq .Labels.alertname "Bond · Kubernetes Redis 조회 실패") (eq .Labels.alertname "Bond · Redis 조회 실패") }}Redis 조회 실패 경보가 해제되었습니다. 대기열 추이를 확인하세요.
+{{ else }}해당 경보의 발생 조건이 해제되었습니다. 대시보드에서 최근 추이를 확인하세요.
+{{ end }}{{ end }}"""
 
 
 class LocalOnly(HTTPRedirectHandler):
@@ -129,10 +143,11 @@ def manage(api, install, kubernetes=False):
         try:
             folder = api("/api/folders/" + FOLDER)
         except HTTPError as exc:
+            exc.close()
             if exc.code != 404:
                 raise
-            folder = api("/api/folders", {"uid": FOLDER, "title": "Bond Operations 35"})
-        if folder["title"] != "Bond Operations 35":
+            folder = api("/api/folders", {"uid": FOLDER, "title": FOLDER_TITLE})
+        if folder["title"] not in (FOLDER_TITLE, "Bond Operations 35"):
             sys.exit("동일한 UID의 폴더가 있습니다. 설정을 중단합니다.")
         for key, spec in specs.items():
             if key not in current:
@@ -161,10 +176,14 @@ def manage(api, install, kubernetes=False):
 if __name__ == "__main__":
     try:
         mode = sys.argv[1:]
+        if mode == ["discord-template"]:
+            print(discord_template())
+            sys.exit(0)
         if mode not in (["alerts-init"], ["alerts-check"], ["k8s-init"], ["k8s-check"]):
             sys.exit("alerts-init | alerts-check | k8s-init | k8s-check")
         manage(local_api(), mode[0].endswith("-init"), mode[0].startswith("k8s-"))
     except HTTPError as e:
+        e.close()
         sys.exit(f"Grafana 요청 실패 HTTP {e.code} · 로그인, 권한, 규칙 설정을 확인하세요.")
     except (OSError, KeyError, TypeError, ValueError):
         sys.exit("Grafana 응답을 확인할 수 없습니다. grafana-check 를 실행하세요.")

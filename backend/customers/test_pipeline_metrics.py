@@ -95,7 +95,8 @@ class PipelineTests(TestCase):
     @patch.dict("os.environ", BOND_WORKER_ROLE="business")
     @patch("customers.pipeline_metrics.queue.llen", return_value=0)
     @patch("customers.pipeline_metrics.queue.exists")
-    def test_worker_roles_are_independent(self, exists, length):
+    @patch("customers.pipeline_metrics.queue.get", return_value=None)
+    def test_worker_roles_are_independent(self, get, exists, length):
         for business, practice in [(0, 1), (1, 0), (1, 1), (0, 0)]:
             keys = {"bond:monitor:worker:business:pong": business,
                     "bond:monitor:worker:practice:pong": practice}
@@ -127,3 +128,29 @@ class PipelineTests(TestCase):
             store.reset_mock()
         with patch.dict("os.environ", BOND_WORKER_ROLE="typo"), self.assertRaises(ValueError):
             check()
+
+    @patch.dict("os.environ", BOND_WORKER_ROLE="business")
+    @patch("customers.pipeline_metrics.queue.llen", return_value=0)
+    @patch("customers.pipeline_metrics.queue.exists", side_effect=lambda key: key.endswith("practice:pong"))
+    @patch("customers.pipeline_metrics.queue.get", return_value=b"bond@bond-pg-worker-abc-123")
+    @patch("config.worker_probe.app.control.inspect")
+    def test_legacy_requires_exact_live_worker(self, inspect, get, exists, length):
+        node = "bond@bond-pg-worker-abc-123"
+        for replies, expected in [({node: {"ok": "pong"}}, 1), (None, 0),
+                                  ({"bond@bond-worker-abc-123": {"ok": "pong"}}, 0)]:
+            inspect.return_value.ping.return_value = replies
+            result = self.client.get("/pipeline-metrics")
+            self.assertContains(result, f"bond_business_worker_recent_pong {expected}")
+            self.assertContains(result, f"bond_business_worker_legacy {expected}")
+            self.assertContains(result, "bond_practice_worker_recent_pong 1")
+        inspect.assert_called_with(destination=[node], timeout=0.8)
+        get.assert_called_with("bond:monitor:worker:business:legacy-node")
+
+    @patch.dict("os.environ", BOND_WORKER_ROLE="business")
+    @patch("customers.pipeline_metrics.queue.llen", return_value=0)
+    @patch("customers.pipeline_metrics.queue.exists", return_value=0)
+    @patch("customers.pipeline_metrics.queue.get", side_effect=RedisError())
+    def test_legacy_lookup_error_is_missing(self, get, exists, length):
+        result = self.client.get("/pipeline-metrics")
+        self.assertNotContains(result, "bond_business_worker_recent_pong")
+        self.assertNotContains(result, "bond_business_worker_legacy")

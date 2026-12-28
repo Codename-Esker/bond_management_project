@@ -11,7 +11,8 @@ from django.views.decorators.http import require_GET
 from redis import Redis, RedisError
 
 from config.celery import broker
-from config.worker_probe import pong_key
+from kombu.exceptions import OperationalError
+from config.worker_probe import legacy_pong, pong_key
 from .models import ScanJob
 
 queue = Redis.from_url(broker, socket_connect_timeout=0.5, socket_timeout=0.5)
@@ -99,11 +100,14 @@ def pipeline_metrics(request):
         for role in roles:
             try:
                 fresh = queue.exists(pong_key(role))
-            except (RedisError, OSError):
+                legacy = kubernetes and not fresh and legacy_pong(queue, role)
+            except (RedisError, OperationalError, OSError, ValueError):
                 continue  # 조회 실패는 응답 없음(0)과 구분합니다.
             prefix = f"{role}_" if kubernetes else ""
             gauge(lines, f"bond_{prefix}worker_recent_pong",
-                  f"Recent {role} worker pong within 75 seconds.", int(fresh))
+                  f"Recent {role} worker response.", int(fresh or legacy))
+            if kubernetes:
+                gauge(lines, f"bond_{role}_worker_legacy", "Direct legacy worker response.", int(legacy))
 
     operation_metrics(lines, data)
     duration(lines, "bond_scan_wait_seconds", "Time from record creation to worker start.",

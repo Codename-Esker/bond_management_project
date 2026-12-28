@@ -9,7 +9,7 @@ case "$mode" in
   *) echo "사용법: bash bond-start.sh [start|check]"; exit 2 ;;
 esac
 stop_with_message() { echo "$1" >&2; exit 1; }
-for f in bond-k8s.sh bond-docker.sh docker/prometheus.yml k8s/monitor/{run.sh,config.py,check.py,jobs.txt,proxy.yaml,dashboard.py,dashboard.json} "$KUBECONFIG"; do
+for f in bond-k8s.sh bond-docker.sh docker/prometheus.yml k8s/monitor/{run.sh,config.py,check.py,worker.py,jobs.txt,proxy.yaml,dashboard.py,dashboard.json} "$KUBECONFIG"; do
   [[ -s "$f" ]] || stop_with_message "파일 확인 필요 · $f"
 done
 exec 9>"${XDG_RUNTIME_DIR:-$HOME}/.bond-dev-start.lock"
@@ -61,4 +61,4 @@ if [[ $mode == start ]]; then
 else
   python3 k8s/monitor/dashboard.py check
 fi
-echo "PASS · 수집 대상 6개, 업무 워커, Grafana 패널 19개 확인"
+echo "PASS · 수집 대상 6개, 업무 워커, Grafana 패널 구성 확인"

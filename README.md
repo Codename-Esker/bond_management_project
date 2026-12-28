@@ -26,7 +26,18 @@
 
 [STEP 12 프로젝트 소개와 흐름도 6종](#step12) · [입금 처리](docs/step12/02_payment_pipeline.svg) · [담당자별 업무](docs/step12/bond_workflow_diagram.svg)
 
-### WSL에서 처음 실행하기
+### 기존 환경 시작과 Django 관리
+
+프로젝트 루트에서 실행합니다. PostgreSQL 전환 후에는 아래 표에서 해당 웹 컨테이너를 선택하세요. WSL에서 직접 실행하는 관리 명령은 다른 DB를 사용할 수 있습니다.
+
+| 환경 | 시작 | 상태 확인 | Django 관리 예시 |
+|---|---|---|---|
+| Docker Compose | `bash bond-docker.sh start` | `bash bond-docker.sh db-info` 및 `bash bond-docker.sh health` | `docker exec bond_step29-web-1 python manage.py check` |
+| 기존 kind와 Compose 통합 | `bash bond-start.sh start` | `bash bond-start.sh check` | `source k8s/common.sh && k exec deployment/bond-pg-web -- python manage.py check` |
+
+두 환경의 PostgreSQL DB는 서로 다릅니다. 위 명령의 `check`를 `migrate --check` 또는 `scan_history`로 바꿔 미적용 마이그레이션이나 작업 이력을 확인하세요. 새 앱 이미지 배포와 기존 19개 패널 갱신은 [별도 절차](#k8s-settings)를 따릅니다.
+
+### WSL에서 처음 실행하기 · 독립 실습용 SQLite
 
 Python 3.12 기준입니다. 이미 소스를 받았다면 프로젝트 폴더에서 가상환경 단계부터 시작하세요.
 
@@ -172,25 +183,49 @@ python manage.py runserver 127.0.0.1:8010
 
 ### STEP 37 · 기존 통합 환경의 버전 갱신
 
-일반 시작과 점검은 기존처럼 `bash bond-start.sh start`, `bash bond-start.sh check`로 실행합니다. 이 명령은 새 앱 이미지를 배포하지 않습니다. STEP 36 클러스터는 처음에 역할별 지표가 없으므로 아래 갱신이 먼저 필요합니다.
+1. 문서 처리 작업을 마치고 아래 백업 절차를 수행합니다. 웹 시작 시 Django 마이그레이션이 실행되며 Pod 교체 중 잠시 중단될 수 있습니다.
+2. 변경 내용을 검토해 직접 커밋합니다. 배포 대상에 미커밋 변경이 있으면 중단됩니다. 로컬에 기반 이미지 `bond_step29-web:latest`와 복원할 버전의 Docker 이미지를 유지하세요.
+3. `bash bond-k8s.sh release`로 업무 워커, PostgreSQL 웹, 설치된 실습 워커 순서로 갱신합니다. 웹만 갱신할 때는 `bash k8s/pg/run.sh update`를 사용합니다. 두 경로 모두 같은 PostgreSQL 설정과 BOND_IN_COMPOSE, BOND_REDIS를 사용합니다. 기본 SQLite 웹은 `bash bond-k8s.sh deploy`로 별도 배포합니다.
+4. 출력되는 대상별 이전 리비전과 복원 명령을 기록합니다. 커밋과 기반 이미지 ID 앞 12자리씩으로 태그를 만듭니다. Docker, 단일 kind 노드, 준비된 Pod의 이미지 참조를 플랫폼별 매니페스트와 구성 ID까지 대조합니다. 노드에 없을 때만 로드합니다. 같은 태그에 다른 이미지가 있으면 중단하므로 기존 이미지를 보존하고 빌드 출처와 태그부터 확인하세요.
+5. 수집이 시작되면 기존 기본 19개 화면은 `python3 k8s/monitor/dashboard.py upgrade`로 한 번 갱신합니다. 수정한 화면은 먼저 내보내세요. UID와 폴더를 유지하면서 배치와 워커 패널을 갱신하고 이력 패널을 추가합니다. 미등록 환경은 `bash bond-start.sh start`로 등록합니다. `bash bond-start.sh check`로 수집과 20개 패널을 확인합니다.
 
-1. 기존 kind 환경에 PostgreSQL, Redis, AI 연결, 업무 웹과 워커가 준비되어 있는지 확인합니다. 실행 중인 문서 작업을 마치고 DB 백업을 별도로 확보합니다. Pod 교체 중에는 서비스가 잠시 중단될 수 있고 웹 시작 시 Django 마이그레이션이 실행됩니다.
-2. 백엔드, 매뉴얼 데이터, Kubernetes 배포 파일을 검토하고 커밋합니다. 미커밋 변경이 있으면 빌드가 중단됩니다. 기반 이미지 `bond_step29-web:latest`는 로컬 Docker에 있어야 합니다.
-3. `bash bond-k8s.sh release`로 업무 워커와 PostgreSQL 웹을 갱신합니다. 실습 워커가 이미 있으면 함께 갱신합니다. 기본 SQLite 웹은 별도 실습 환경으로 `bash bond-k8s.sh deploy`를 사용합니다.
-4. 배포 직전 출력되는 대상별 복원 명령과 이전 리비전을 따로 기록합니다. 배포 시 커밋 앞 12자리와 기반 이미지 ID 앞 12자리로 태그를 만들고 각 Pod의 실행 상태와 이미지 태그를 대조한 뒤 이미지 ID를 출력합니다. 순차 배포 중 실패하면 앞서 성공한 대상은 변경된 상태로 남습니다.
-5. Prometheus 수집 후 `bash bond-start.sh start`로 역할별 대시보드 19개 패널을 등록합니다. 새 UID는 `bond-k8s-37`입니다. 기존 36 대시보드는 보존하되 업무 상태 판정에 사용하지 않습니다.
+### 장애 감지와 복구
 
-### 장애 감지와 알림
+- 업무와 실습 워커 응답은 각각 75초간 유효합니다. 상태 이력의 1은 정상, 0은 미응답, -1은 지표 누락, 2는 구버전 직접 응답입니다. 업무 미응답은 `bash k8s/document/run.sh logs`와 대기열을, 지표 누락은 Prometheus 수집 대상, 웹 버전과 Redis를 확인합니다. 실습 워커 단독 장애는 업무 경보에서 제외합니다.
+- STEP 36 워커를 복원하면 스크립트가 해당 Pod 주소를 Redis에 등록합니다. 새 웹은 역할별 표식이 만료되면 그 주소로 직접 질의합니다. 공용 응답으로 정상 판정하지 않습니다. 수동 복원이나 구버전 Pod 교체 후에는 `bash k8s/monitor/run.sh check`로 주소를 다시 등록하고 다음 수집 후 재확인하세요. 웹까지 STEP 36으로 내리면 역할별 지표가 누락됩니다.
+- 기존 Bond-Discord 연락처의 Message에 `python3 docker/grafana/alerts.py discord-template` 출력을 붙여 넣고 미리보기 후 저장합니다. Webhook과 수신 경로는 유지합니다. 장애 시 원인과 점검 항목, 해제 시 해제 내용이 나옵니다. 수집 중단은 별도로 확인하세요. 기존 Bond Operations 35 폴더도 인식하며 새 폴더 이름은 Bond Operations입니다.
+- `bash bond-docker.sh alerts-check`와 `python3 docker/grafana/alerts.py k8s-check`로 평가를 확인합니다. 신규 환경에서만 연락처와 지표를 준비하고 `bash bond-docker.sh alerts-init`, `python3 docker/grafana/alerts.py k8s-init`으로 누락 규칙을 추가합니다. 업무 워커 미응답, Redis 조회 실패, 지표 누락은 각각 1분 지속 후 평가하며 수집과 발송 지연이 더해집니다.
+- 실제 중지 실험은 별도 복제한 테스트 클러스터에서만 진행합니다. 대상이 원래 1개이고 작업이 없으며 시험용 Discord로 연결됐는지 확인하세요. `kubectl --context kind-bond-fault-test -n bond scale deployment/bond-pg-worker --current-replicas=1 --replicas=0` 후 경보와 실습 워커 상태를 확인합니다. 즉시 `kubectl --context kind-bond-fault-test -n bond scale deployment/bond-pg-worker --replicas=1`로 복구하고 업무 응답, 수신 메시지와 대기열을 다시 확인합니다.
 
-업무용과 실습용 응답은 Redis에 각각 75초간 유지됩니다. 업무용 표식이 만료되면 실습용 응답과 무관하게 미응답으로 표시합니다. 실습용 미응답은 업무 장애 알림에서 제외합니다. 응답 표식은 분석 성공을 보장하지 않으므로 대기시간과 실패율도 확인합니다.
+### 부분 배포 실패와 이전 버전 복원
 
-Grafana에서 기존 Bond-Discord 연락처가 준비된 경우에만 `python3 docker/grafana/alerts.py k8s-init`으로 별도 그룹을 등록합니다. 등록 후 실제 Discord 알림이 발생할 수 있습니다. 역할별 지표가 수집되는 정상 상태에서 등록하고, 평가 후 `python3 docker/grafana/alerts.py k8s-check`로 점검합니다. 업무 워커 미응답, Redis 조회 실패, 지표 누락을 각각 1분 지속 시 알립니다. 수집·평가·발송 주기가 추가됩니다. 실습 환경을 장시간 끌 때는 Grafana에서 계획 정지 시간을 설정합니다.
+실패 시 검증 완료 목록과 적용을 시도한 대상별 이전·현재 리비전이 표시됩니다. 성공한 변경은 남아 있습니다. DB 마이그레이션 호환성을 확인하고 출력 순서대로 `bash bond-k8s.sh history bridge` 등으로 이력을 확인하세요. 업무 워커의 이전 정상 리비전이 3일 때만 `bash bond-k8s.sh rollback bridge 3`을 실행합니다. 대상은 bridge(업무 워커), pg(업무 웹), queue(실습 워커), web(기본 웹)입니다.
 
-### 이전 버전 복원
+복원에는 원래 Deployment의 ReplicaSet, 참조 ConfigMap, 이미지와 Secret이 필요합니다. 롤백 검증 후 복원된 Pod 템플릿을 kubectl의 마지막 적용 기록에 동기화합니다. 동기화 실패 시 다음 apply 전에 실제 리비전과 적용 기록을 확인하세요. DB, PVC, Secret과 Grafana 설정은 복원 범위에서 제외됩니다.
 
-`bash bond-k8s.sh history bridge`로 리비전과 이미지 목록을 확인합니다. 예를 들어 업무 워커의 정상 리비전이 3이었다면 `bash bond-k8s.sh rollback bridge 3`을 실행합니다. 대상은 `bridge`(업무 워커), `pg`(업무 웹), `queue`(실습 워커), `web`(기본 웹)입니다. 리비전 번호는 대상마다 다릅니다.
+### AI 문서 확인과 DB 백업
 
-복원은 해당 Deployment의 Pod 템플릿에만 적용됩니다. 이전 ReplicaSet, 노드 이미지와 해시가 붙은 ConfigMap이 남아 있어야 합니다. DB, Secret, Grafana 설정은 별도 관리합니다. STEP 36으로 복원하면 새 워커 지표가 사라지므로 알림과 점검 화면도 확인합니다.
+- `bash k8s/document/run.sh inspect`는 AI 연결과 기존·수정 PDF를 DB 변경 없이 검사합니다. `bash k8s/document/run.sh test`는 실습 데이터를 기록하므로 격리 환경에서만 실행하고 `bash k8s/document/run.sh history`로 결과를 확인하세요.
+- Compose는 `bash bond-docker.sh db-info`에서 PostgreSQL을 확인한 뒤 `bash bond-docker.sh backup`을 실행합니다. Kubernetes의 bond_lab은 아래처럼 별도로 백업합니다.
+
+```bash
+(
+  set -eu
+  source k8s/common.sh
+  umask 077
+  mkdir -p "$HOME/bond_backups"
+  file=$(mktemp "$HOME/bond_backups/bond_lab-XXXXXXXX.dump")
+  k exec deployment/bond-pg36 -- pg_dump -U postgres -d bond_lab -Fc > "$file"
+  k exec -i deployment/bond-pg36 -- pg_restore --list < "$file" > /dev/null
+  echo "백업 목록 확인 완료 $file"
+)
+```
+
+목록 확인은 실제 복원 성공을 보장하지 않습니다. 별도 검증 서버의 빈 DB bond_restore에 연결된 환경에서만 `pg_restore --exit-on-error --no-owner --no-privileges -d bond_restore "$file"`을 실행하세요. file에는 백업 경로를 지정합니다. 원본과 고객·채권·문서 작업 건수, 대표 레코드와 Django 마이그레이션 이력을 대조합니다. PDF 등 DB 외부 파일은 별도로 보관합니다.
+
+### 코드 검증
+
+개발 환경에 `python3 -m pip install -r requirements-dev.txt`와 kubectl을 준비합니다. 이번 변경에서 `bash bond-docker.sh test`로 Django 139개와 FastAPI 59개, `python3 -B -W error::ResourceWarning -m unittest discover -s docker/grafana`로 13개, `python3 -B k8s/test_release.py`로 7개가 통과했습니다. 총 218개이며 실제 배포, Discord 수신과 DB 복원은 별도 검증입니다.
 
 ### 변경할 파일
 

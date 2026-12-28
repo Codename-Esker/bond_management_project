@@ -107,6 +107,7 @@ if __name__ == "__main__":
     try:
         run(local_api(), sys.argv[1])
     except HTTPError as err:
+        err.close()
         sys.exit(f"Grafana HTTP {err.code} · alerts-timing 으로 설정을 확인하세요.")
     except (OSError, ValueError, KeyError, TypeError):
         sys.exit("Grafana 연결, 설정 형식 또는 백업 파일을 확인하세요.")

@@ -25,12 +25,11 @@ case ${1:-} in
     exit 0 ;;
   *) echo "bash k8s/monitor/run.sh deploy|check|remove"; exit 2 ;;
 esac
-python3 k8s/monitor/check.py
-k exec deployment/bond-pg-worker -- python -c '
-from config.celery import app
-from socket import gethostname
-name="bond@"+gethostname()
-reply=app.control.inspect(destination=[name],timeout=5).ping() or {}
-if reply.get(name,{}).get("ok")!="pong":
-    raise SystemExit("업무 워커 응답 미확인")
-print("업무 워커 개별 응답 확인",name)'
+# 지표 조회에 실패하더라도 개별 응답과 실제 버전을 먼저 확인합니다.
+status=0
+k exec -i deployment/bond-pg-worker -- python - business < k8s/monitor/worker.py || status=1
+if [[ -n $(k get deployment bond-worker --ignore-not-found -o name) ]]; then
+  k exec -i deployment/bond-worker -- python - practice < k8s/monitor/worker.py || echo "실습 워커 미응답"
+fi
+python3 k8s/monitor/check.py || status=1
+exit "$status"

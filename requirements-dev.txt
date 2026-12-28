@@ -1,0 +1,2 @@
+# Kubernetes 오프라인 배포 검사 전용
+PyYAML==6.0.3

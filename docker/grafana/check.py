@@ -43,6 +43,7 @@ def check():
                 print("Grafana OK · Prometheus 4/4 UP ·", url + "/d/bond-ai/overview")
                 return
         except HTTPError as e:
+            e.close()
             if e.code in (401, 403):
                 sys.exit("Grafana 관리자 인증을 확인하세요. 암호 변경 시 로컬 설정도 갱신하세요.")
         except (OSError, ValueError, KeyError, TypeError):

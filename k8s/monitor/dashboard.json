@@ -23,7 +23,7 @@
       "gridPos": {
         "x": 0,
         "y": 0,
-        "w": 6,
+        "w": 4,
         "h": 4
       },
       "datasource": {
@@ -93,9 +93,9 @@
       "title": "문서 처리 지표",
       "id": 2,
       "gridPos": {
-        "x": 6,
+        "x": 4,
         "y": 0,
-        "w": 6,
+        "w": 4,
         "h": 4
       },
       "datasource": {
@@ -165,9 +165,9 @@
       "title": "Redis 대기열 조회",
       "id": 3,
       "gridPos": {
-        "x": 12,
+        "x": 8,
         "y": 0,
-        "w": 6,
+        "w": 4,
         "h": 4
       },
       "datasource": {
@@ -234,10 +234,10 @@
     },
     {
       "type": "stat",
-      "title": "업무 워커 응답 · 75초",
+      "title": "업무 워커 상태",
       "id": 4,
       "gridPos": {
-        "x": 18,
+        "x": 12,
         "y": 0,
         "w": 6,
         "h": 4
@@ -252,9 +252,9 @@
             "type": "prometheus",
             "uid": "bond-prom"
           },
-          "expr": "k8s_bond_business_worker_recent_pong{job=\"k8s-pipeline\"}",
+          "expr": "(max(k8s_bond_business_worker_recent_pong{job=\"k8s-pipeline\"}) + (max(k8s_bond_business_worker_legacy{job=\"k8s-pipeline\"}) or vector(0))) or vector(-1)",
           "refId": "A",
-          "legendFormat": "업무 워커 응답 · 75초",
+          "legendFormat": "업무 워커",
           "instant": true,
           "range": false,
           "editorMode": "code"
@@ -273,15 +273,25 @@
             {
               "type": "value",
               "options": {
+                "-1": {
+                  "text": "지표 누락",
+                  "color": "#959DA5",
+                  "index": 0
+                },
                 "0": {
-                  "text": "미확인",
+                  "text": "미응답",
                   "color": "#F58179",
                   "index": 1
                 },
                 "1": {
-                  "text": "응답 확인",
+                  "text": "정상",
                   "color": "#65D5C1",
-                  "index": 0
+                  "index": 2
+                },
+                "2": {
+                  "text": "구버전 직접 응답",
+                  "color": "#FFB357",
+                  "index": 3
                 }
               }
             }
@@ -303,7 +313,7 @@
         "graphMode": "none",
         "justifyMode": "center"
       },
-      "description": "업무 워커의 최근 ping 응답입니다. 작업 성공 여부는 별도 지표로 확인하세요."
+      "description": "역할별 응답은 75초 동안 유효합니다. 구버전은 개별 응답으로만 확인합니다."
     },
     {
       "type": "stat",
@@ -311,7 +321,7 @@
       "id": 5,
       "gridPos": {
         "x": 0,
-        "y": 4,
+        "y": 10,
         "w": 6,
         "h": 4
       },
@@ -366,7 +376,7 @@
       "id": 6,
       "gridPos": {
         "x": 6,
-        "y": 4,
+        "y": 10,
         "w": 6,
         "h": 4
       },
@@ -421,7 +431,7 @@
       "id": 7,
       "gridPos": {
         "x": 12,
-        "y": 4,
+        "y": 10,
         "w": 6,
         "h": 4
       },
@@ -476,7 +486,7 @@
       "id": 8,
       "gridPos": {
         "x": 18,
-        "y": 4,
+        "y": 10,
         "w": 6,
         "h": 4
       },
@@ -532,7 +542,7 @@
       "id": 9,
       "gridPos": {
         "x": 0,
-        "y": 8,
+        "y": 14,
         "w": 6,
         "h": 4
       },
@@ -587,7 +597,7 @@
       "id": 10,
       "gridPos": {
         "x": 6,
-        "y": 8,
+        "y": 14,
         "w": 6,
         "h": 4
       },
@@ -642,7 +652,7 @@
       "id": 11,
       "gridPos": {
         "x": 12,
-        "y": 8,
+        "y": 14,
         "w": 6,
         "h": 4
       },
@@ -698,7 +708,7 @@
       "id": 12,
       "gridPos": {
         "x": 18,
-        "y": 8,
+        "y": 14,
         "w": 6,
         "h": 4
       },
@@ -753,7 +763,7 @@
       "id": 13,
       "gridPos": {
         "x": 0,
-        "y": 12,
+        "y": 18,
         "w": 6,
         "h": 4
       },
@@ -820,7 +830,7 @@
       "id": 14,
       "gridPos": {
         "x": 6,
-        "y": 12,
+        "y": 18,
         "w": 6,
         "h": 4
       },
@@ -888,7 +898,7 @@
       "id": 15,
       "gridPos": {
         "x": 12,
-        "y": 12,
+        "y": 18,
         "w": 6,
         "h": 4
       },
@@ -943,7 +953,7 @@
       "id": 16,
       "gridPos": {
         "x": 18,
-        "y": 12,
+        "y": 18,
         "w": 6,
         "h": 4
       },
@@ -1022,7 +1032,7 @@
       "id": 17,
       "gridPos": {
         "x": 0,
-        "y": 16,
+        "y": 22,
         "w": 12,
         "h": 8
       },
@@ -1104,7 +1114,7 @@
       "id": 18,
       "gridPos": {
         "x": 12,
-        "y": 16,
+        "y": 22,
         "w": 12,
         "h": 8
       },
@@ -1158,11 +1168,11 @@
     },
     {
       "type": "stat",
-      "title": "실습 워커 응답 · 75초",
+      "title": "실습 워커 상태",
       "id": 19,
       "gridPos": {
-        "x": 0,
-        "y": 24,
+        "x": 18,
+        "y": 0,
         "w": 6,
         "h": 4
       },
@@ -1176,9 +1186,9 @@
             "type": "prometheus",
             "uid": "bond-prom"
           },
-          "expr": "k8s_bond_practice_worker_recent_pong{job=\"k8s-pipeline\"}",
+          "expr": "(max(k8s_bond_practice_worker_recent_pong{job=\"k8s-pipeline\"}) + (max(k8s_bond_practice_worker_legacy{job=\"k8s-pipeline\"}) or vector(0))) or vector(-1)",
           "refId": "A",
-          "legendFormat": "실습 워커 응답 · 75초",
+          "legendFormat": "실습 워커",
           "instant": true,
           "range": false,
           "editorMode": "code"
@@ -1197,15 +1207,25 @@
             {
               "type": "value",
               "options": {
+                "-1": {
+                  "text": "지표 누락",
+                  "color": "#959DA5",
+                  "index": 0
+                },
                 "0": {
                   "text": "미실행 또는 미응답",
-                  "color": "gray",
+                  "color": "yellow",
                   "index": 1
                 },
                 "1": {
-                  "text": "응답 확인",
+                  "text": "정상",
                   "color": "#65D5C1",
-                  "index": 0
+                  "index": 2
+                },
+                "2": {
+                  "text": "구버전 직접 응답",
+                  "color": "#FFB357",
+                  "index": 3
                 }
               }
             }
@@ -1227,7 +1247,95 @@
         "graphMode": "none",
         "justifyMode": "center"
       },
-      "description": "실습 워커의 최근 ping 응답입니다. 작업 성공 여부는 별도 지표로 확인하세요."
+      "description": "역할별 응답은 75초 동안 유효합니다. 구버전은 개별 응답으로만 확인합니다. 실습 미실행 시에도 미응답으로 표시합니다."
+    },
+    {
+      "type": "state-timeline",
+      "title": "업무 · 실습 워커 상태 이력",
+      "id": 20,
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 24,
+        "h": 6
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "bond-prom"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "bond-prom"
+          },
+          "expr": "(max(k8s_bond_business_worker_recent_pong{job=\"k8s-pipeline\"}) + (max(k8s_bond_business_worker_legacy{job=\"k8s-pipeline\"}) or vector(0))) or vector(-1)",
+          "refId": "A",
+          "legendFormat": "업무 워커",
+          "instant": false,
+          "range": true,
+          "editorMode": "code"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "bond-prom"
+          },
+          "expr": "(max(k8s_bond_practice_worker_recent_pong{job=\"k8s-pipeline\"}) + (max(k8s_bond_practice_worker_legacy{job=\"k8s-pipeline\"}) or vector(0))) or vector(-1)",
+          "refId": "B",
+          "legendFormat": "실습 워커",
+          "instant": false,
+          "range": true,
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "-1": {
+                  "text": "지표 누락",
+                  "color": "#959DA5",
+                  "index": 0
+                },
+                "0": {
+                  "text": "미응답",
+                  "color": "#F58179",
+                  "index": 1
+                },
+                "1": {
+                  "text": "정상",
+                  "color": "#65D5C1",
+                  "index": 2
+                },
+                "2": {
+                  "text": "구버전 직접 응답",
+                  "color": "#FFB357",
+                  "index": 3
+                }
+              }
+            }
+          ],
+          "noValue": "수집 공백",
+          "custom": {
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "mergeValues": true,
+        "showValue": "auto",
+        "rowHeight": 0.85,
+        "legend": {
+          "showLegend": false
+        },
+        "tooltip": {
+          "mode": "single"
+        }
+      }
     }
   ]
 }
