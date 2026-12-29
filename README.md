@@ -1,9 +1,11 @@
 # 채권 관리 시스템
 
+[![Bond CI](https://github.com/Codename-Esker/bond_management_project/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Codename-Esker/bond_management_project/actions/workflows/ci.yml)
+
 ## 바로 가기
 
 - [설치와 사용 방법](#start)
-- [STEP 39-2 · GitHub Actions 자동 검사](#ci)
+- [STEP 39 · GitHub Actions CI 자동화](#ci)
 - [업무별 수정 안내](#maintenance)
 - [Kubernetes 설정 변경과 점검](#k8s-settings)
 - [STEP 17–23 · 채권관리 업무 지원](#ai)
@@ -240,9 +242,9 @@ DB 설정은 이름이 web 또는 worker인 컨테이너에만 연결합니다. 
 
 <a id="ci"></a>
 
-## STEP 39-2 · GitHub Actions 자동 검사
+## STEP 39 · GitHub Actions CI 자동화
 
-[Bond CI](.github/workflows/ci.yml)는 `main` 대상 Pull Request와 `main`, `feature/step39-ci` 브랜치의 Push에서 실행됩니다. 같은 브랜치의 연속 Push나 같은 PR의 연속 갱신은 이전 실행을 취소합니다. Push와 PR은 각각 브랜치 커밋과 병합 예정 결과를 검사하므로 두 실행이 보일 수 있습니다.
+[Bond CI](.github/workflows/ci.yml)는 `main` 대상 Pull Request(PR)와 `main`, `feature/step39-ci` 브랜치의 Push에서 실행됩니다. 일반 기능 브랜치는 Push만으로 실행되지 않으며 `main` 대상 PR을 열면 검사가 시작됩니다. 같은 브랜치의 연속 Push나 같은 PR의 연속 갱신은 이전 실행을 취소합니다. Push와 PR 검사는 별도로 실행됩니다.
 
 GitHub 호스팅 Ubuntu 24.04에서 Python 3.12로 네 작업을 병렬 실행합니다. 저장소 권한은 읽기 전용이며 배포 단계는 없습니다. 의존성 파일별로 pip 다운로드 캐시를 사용합니다.
 
@@ -253,11 +255,25 @@ GitHub 호스팅 Ubuntu 24.04에서 Python 3.12로 네 작업을 병렬 실행�
 | fastapi | `docker/bond/ai.txt`, CPU에서 모델과 OCR 호출을 모의 처리하는 전체 unittest | 10분 |
 | monitoring | Grafana 모의 테스트와 ResourceWarning 검사 후 `requirements-dev.txt`와 kubectl 내장 Kustomize로 Kubernetes 설정 검사 | 10분 |
 
-### 결과 확인 및 실패 대응
+### PR 개발 절차와 main 보호 규칙
 
-1. GitHub 저장소의 **Actions → Bond CI**에서 브랜치와 커밋을 확인하고 실행을 엽니다. PR에서는 **Checks**를 확인합니다.
-2. 실패한 작업에서 빨간색 단계를 펼칩니다. 패키지 설치 오류, PostgreSQL 준비 실패, 테스트의 첫 오류와 traceback을 구분해 확인하세요. 마이그레이션 검사 실패 시 모델 변경과 누락된 마이그레이션 파일을 대조합니다.
-3. 수정 후 같은 브랜치에 Push하면 다시 검사합니다. [수동 실행](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow)은 워크플로가 기본 브랜치에 반영된 후 **Actions → Bond CI → Run workflow**에서 브랜치를 선택합니다.
+1. 작업 브랜치에 변경사항을 Push하고 `main` 대상 PR을 엽니다.
+2. PR의 **Checks**에서 필수 검사 `quality`, `django`, `fastapi`, `monitoring`을 확인합니다. 실패하면 해당 단계의 로그에서 첫 오류를 찾고 수정 후 같은 브랜치에 Push해 재검사합니다.
+3. 네 검사가 모두 통과하면 PR을 병합하고 **Actions → Bond CI**에서 `main` 실행 결과를 확인합니다. [수동 실행](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow)은 **Run workflow**에서 브랜치를 선택합니다.
+
+`main`은 PR을 통한 병합을 요구하며 강제 Push와 브랜치 삭제를 제한합니다. 개인 프로젝트이므로 필수 승인 인원은 0명입니다. 검사에 실패한 PR의 실제 병합 차단은 아직 실험하지 않았습니다.
+
+### CI 검증 이력
+
+| 검증 항목 | 실행 결과 |
+|---|---|
+| 최초 CI 실행 | [통과](https://github.com/Codename-Esker/bond_management_project/actions/runs/52415052270) |
+| 의도적인 테스트 실패 | [실패 감지 성공](https://github.com/Codename-Esker/bond_management_project/actions/runs/52417532373) |
+| Git revert 후 재검사 | [정상 복구](https://github.com/Codename-Esker/bond_management_project/actions/runs/52452597219) |
+| PR 자동 검사 | [통과](https://github.com/Codename-Esker/bond_management_project/actions/runs/52457374695) |
+| `main` 병합 후 전체 테스트 | [통과](https://github.com/Codename-Esker/bond_management_project/actions/runs/52460998543) |
+
+`fa06a25` 커밋에서 Django 139개, FastAPI 59개, Grafana 13개, Kubernetes 7개로 총 **218개**가 통과했습니다. CI는 전체 테스트를 자동 탐색하므로 이후 테스트 수는 달라질 수 있습니다.
 
 ### 로컬 검증과 CI의 차이
 
@@ -271,7 +287,7 @@ python3 -B -W error::ResourceWarning -m unittest discover -s docker/grafana -v
 python3 -B k8s/test_release.py
 ```
 
-STEP 39-2 로컬 검증에서 Django 139개, FastAPI 59개, Grafana 13개, Kubernetes 7개로 총 218개가 통과했습니다. CI는 테스트 수를 고정하지 않고 전체 테스트를 탐색합니다. **GPU에서 실제 Qwen 추론, OCR 도구를 사용한 문서 판독, Discord 수신, DB 복원과 배포는 별도로 검증해야 합니다.**
+**GPU에서 실제 Qwen 추론, OCR 도구를 사용한 문서 판독, Discord 수신, DB 복원과 배포는 별도로 검증해야 합니다.**
 
 <a id="maintenance"></a>
 
