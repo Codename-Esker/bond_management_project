@@ -3,6 +3,7 @@
 ## 바로 가기
 
 - [설치와 사용 방법](#start)
+- [STEP 39-2 · GitHub Actions 자동 검사](#ci)
 - [업무별 수정 안내](#maintenance)
 - [Kubernetes 설정 변경과 점검](#k8s-settings)
 - [STEP 17–23 · 채권관리 업무 지원](#ai)
@@ -223,10 +224,6 @@ python manage.py runserver 127.0.0.1:8010
 
 목록 확인은 실제 복원 성공을 보장하지 않습니다. 별도 검증 서버의 빈 DB bond_restore에 연결된 환경에서만 `pg_restore --exit-on-error --no-owner --no-privileges -d bond_restore "$file"`을 실행하세요. file에는 백업 경로를 지정합니다. 원본과 고객·채권·문서 작업 건수, 대표 레코드와 Django 마이그레이션 이력을 대조합니다. PDF 등 DB 외부 파일은 별도로 보관합니다.
 
-### 코드 검증
-
-개발 환경에 `python3 -m pip install -r requirements-dev.txt`와 kubectl을 준비합니다. 이번 변경에서 `bash bond-docker.sh test`로 Django 139개와 FastAPI 59개, `python3 -B -W error::ResourceWarning -m unittest discover -s docker/grafana`로 13개, `python3 -B k8s/test_release.py`로 7개가 통과했습니다. 총 218개이며 실제 배포, Discord 수신과 DB 복원은 별도 검증입니다.
-
 ### 변경할 파일
 
 | 변경할 내용 | 먼저 확인할 파일 |
@@ -240,6 +237,41 @@ python manage.py runserver 127.0.0.1:8010
 DB 설정은 이름이 web 또는 worker인 컨테이너에만 연결합니다. 비밀번호는 Secret에 유지합니다. Python 파일과 DB 환경값은 Kustomize가 내용에 따라 ConfigMap 이름을 바꾸므로 배포 시 변경된 Pod가 교체됩니다. 복원용 이전 ConfigMap은 자동 삭제하지 않습니다.
 
 `kubectl kustomize k8s/pg` 등으로 설정을 미리 볼 수 있습니다. 미리보기의 `build-required`는 배포 시 실제 태그로 대체됩니다. 개별 YAML을 직접 적용하지 마세요. 최초 실습 구축은 기존 단계별 스크립트를 사용합니다. [첫 실습 파일](k8s/test/deployment.yaml)에 bond 네임스페이스 선언이 포함됩니다. 클러스터 없이 검증하려면 kubectl과 PyYAML이 있는 환경에서 `python3 k8s/test_release.py`를 실행합니다.
+
+<a id="ci"></a>
+
+## STEP 39-2 · GitHub Actions 자동 검사
+
+[Bond CI](.github/workflows/ci.yml)는 `main` 대상 Pull Request와 `main`, `feature/step39-ci` 브랜치의 Push에서 실행됩니다. 같은 브랜치의 연속 Push나 같은 PR의 연속 갱신은 이전 실행을 취소합니다. Push와 PR은 각각 브랜치 커밋과 병합 예정 결과를 검사하므로 두 실행이 보일 수 있습니다.
+
+GitHub 호스팅 Ubuntu 24.04에서 Python 3.12로 네 작업을 병렬 실행합니다. 저장소 권한은 읽기 전용이며 배포 단계는 없습니다. 의존성 파일별로 pip 다운로드 캐시를 사용합니다.
+
+| 작업 | 검사 내용 | 제한 시간 |
+|---|---|---|
+| quality | Git 관리 Python 및 Bash 파일 문법, `git diff --check`로 변경 줄 공백과 충돌 표시 확인 | 5분 |
+| django | `docker/bond/web.txt`, 임시 PostgreSQL 16, 시스템 검사, 미생성 마이그레이션 검사, 전체 테스트 | 15분 |
+| fastapi | `docker/bond/ai.txt`, CPU에서 모델과 OCR 호출을 모의 처리하는 전체 unittest | 10분 |
+| monitoring | Grafana 모의 테스트와 ResourceWarning 검사 후 `requirements-dev.txt`와 kubectl 내장 Kustomize로 Kubernetes 설정 검사 | 10분 |
+
+### 결과 확인 및 실패 대응
+
+1. GitHub 저장소의 **Actions → Bond CI**에서 브랜치와 커밋을 확인하고 실행을 엽니다. PR에서는 **Checks**를 확인합니다.
+2. 실패한 작업에서 빨간색 단계를 펼칩니다. 패키지 설치 오류, PostgreSQL 준비 실패, 테스트의 첫 오류와 traceback을 구분해 확인하세요. 마이그레이션 검사 실패 시 모델 변경과 누락된 마이그레이션 파일을 대조합니다.
+3. 수정 후 같은 브랜치에 Push하면 다시 검사합니다. [수동 실행](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow)은 워크플로가 기본 브랜치에 반영된 후 **Actions → Bond CI → Run workflow**에서 브랜치를 선택합니다.
+
+### 로컬 검증과 CI의 차이
+
+로컬의 `bash bond-docker.sh test`는 실행 중인 Compose 웹과 AI 컨테이너를 사용합니다. CI는 작업마다 환경을 새로 만들고 Django 키를 실행 중에 생성합니다. 운영 환경 파일, 기존 DB, Redis 서버가 필요하지 않습니다. Grafana 서버나 Discord에 연결하지 않으며 실제 클러스터도 생성하지 않습니다.
+
+프로젝트 루트에서 kubectl과 개발 의존성을 준비한 뒤 다음 명령으로 monitoring 작업을 재현할 수 있습니다.
+
+```bash
+python3 -m pip install -r requirements-dev.txt
+python3 -B -W error::ResourceWarning -m unittest discover -s docker/grafana -v
+python3 -B k8s/test_release.py
+```
+
+STEP 39-2 로컬 검증에서 Django 139개, FastAPI 59개, Grafana 13개, Kubernetes 7개로 총 218개가 통과했습니다. CI는 테스트 수를 고정하지 않고 전체 테스트를 탐색합니다. **GPU에서 실제 Qwen 추론, OCR 도구를 사용한 문서 판독, Discord 수신, DB 복원과 배포는 별도로 검증해야 합니다.**
 
 <a id="maintenance"></a>
 
