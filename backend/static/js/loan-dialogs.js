@@ -21,6 +21,11 @@ document.addEventListener("cancel", (event) => {
     const dialog = event.target;
     if (dialog.matches("#edit-dialog, #call-dialog")) clearDialog(dialog);
 }, true);
+document.addEventListener("close", ({target}) => {
+    if (target.matches("#edit-dialog:not([open])") && (editDraft || target.querySelector("[data-fields] input"))) {
+        clearDialog(target);
+    }
+}, true);
 document.querySelector("dialog[data-initial]")?.showModal();
 
 async function loadReport(body) {
@@ -39,6 +44,7 @@ async function loadReport(body) {
 let activeReveal;
 let revealTimer;
 let privateRequest;
+let editDraft = null;
 
 function hideValue() {
     clearTimeout(revealTimer);
@@ -53,7 +59,13 @@ function hideValue() {
 function clearDialog(dialog) {
     privateRequest?.abort();
     privateRequest = null;
-    dialog.querySelector("[data-fields]")?.replaceChildren();
+    editDraft = null;
+    delete dialog.dataset.saving;
+    const fields = dialog.querySelector("[data-fields]");
+    if (fields) {
+        fields.replaceChildren();
+        fields.inert = false;
+    }
     dialog.querySelector("[role=status]").textContent = "";
     if (dialog.id === "edit-dialog") dialog.querySelector("[type=submit]").disabled = true;
     else dialog.querySelector("[data-dial]").disabled = false;
@@ -70,6 +82,18 @@ window.addEventListener("pagehide", resetCustomerPrivacy);
 window.addEventListener("popstate", resetCustomerPrivacy);
 document.addEventListener("visibilitychange", () => {
     if (document.hidden) hideValue();
+    const dialog = document.querySelector("#edit-dialog[open]");
+    if (!dialog) return;
+    if (document.hidden) {
+        // 원본 폼은 제거하고 사용자가 수정한 값만 복귀할 때까지 보관합니다.
+        const fields = dialog.querySelector("[data-fields]");
+        if (fields.childElementCount) editDraft = changedFields(dialog);
+        fields.replaceChildren();
+        dialog.querySelector("[type=submit]").disabled = true;
+        if (!dialog.dataset.saving) privateRequest?.abort();
+    } else if (!dialog.dataset.saving) {
+        editCustomer(dialog);
+    }
 });
 
 function privatePost(url, body, signal) {
@@ -114,25 +138,34 @@ document.addEventListener("submit", event => {
     editCustomer(event.target.closest("dialog"), true);
 });
 
+function changedFields(dialog) {
+    const data = new FormData();
+    for (const input of dialog.querySelectorAll("[data-fields] input")) {
+        if (input.value !== input.defaultValue || input.hasAttribute("data-retry")) {
+            data.set(input.name, input.value);
+        }
+    }
+    return data;
+}
+
 async function editCustomer(dialog, save = false) {
+    if (document.hidden || dialog.dataset.saving) return;
     const form = dialog.querySelector("form");
+    const fields = form.querySelector("[data-fields]");
     const submit = form.querySelector("[type=submit]");
     const status = form.querySelector("[role=status]");
+    if (save && submit.disabled) return;
     privateRequest?.abort();
     privateRequest = new AbortController();
     const {signal} = privateRequest;
     submit.disabled = true;
     status.textContent = save ? "저장 중…" : "조회 중…";
+    const data = save ? changedFields(dialog) : null;
+    if (save) {
+        dialog.dataset.saving = "1";
+        fields.inert = true;
+    }
     try {
-        // 공동 고객의 다른 변경을 덮어쓰지 않도록 수정한 필드만 전송합니다.
-        const data = new FormData();
-        if (save) {
-            for (const input of form.querySelectorAll("[data-fields] input")) {
-                if (input.value !== input.defaultValue || input.hasAttribute("data-retry")) {
-                    data.set(input.name, input.value);
-                }
-            }
-        }
         const response = await privatePost(save ? form.action : dialog.dataset.url, data, signal);
         if (!response.ok) throw new Error();
         const html = await response.text();
@@ -142,17 +175,25 @@ async function editCustomer(dialog, save = false) {
             location.replace(form.dataset.detail);
             return;
         }
-        const fields = form.querySelector("[data-fields]");
+        // 탭 전환 중 저장이 거부되면 이전 응답의 원본 대신 새 권한으로 폼을 조회합니다.
+        if (document.hidden || (save && editDraft)) return;
         fields.innerHTML = html;
-        // 유효성 오류 후에도 앞서 수정한 다른 필드를 함께 재전송합니다.
         for (const input of fields.querySelectorAll("input")) {
-            if (data.has(input.name)) input.setAttribute("data-retry", "");
+            if (data?.has(input.name)) input.setAttribute("data-retry", "");
+            if (editDraft?.has(input.name)) input.value = editDraft.get(input.name);
         }
-        status.textContent = "";
+        status.textContent = editDraft && Array.from(editDraft).length ? "작성 중인 내용을 복원했습니다. 확인 후 저장하세요." : "";
+        editDraft = null;
         submit.disabled = false;
         fields.querySelector("input")?.focus();
     } catch {
-        if (!signal.aborted) status.textContent = "처리 결과를 확인할 수 없습니다. 창을 닫고 다시 조회하세요.";
+        if (!signal.aborted) status.textContent = "처리 결과를 확인할 수 없습니다. 로그인 및 담당 권한을 확인하세요.";
+    } finally {
+        if (save && !signal.aborted) {
+            delete dialog.dataset.saving;
+            fields.inert = false;
+            if (editDraft && !document.hidden) editCustomer(dialog);
+        }
     }
 }
 

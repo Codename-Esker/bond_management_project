@@ -12,10 +12,9 @@ from django.views.decorators.http import require_GET, require_POST
 from .access import assigned_loans
 from .collections_rules import notice_for_days, overdue_charges, payment_status
 from .desk_tools import call_context, dial_number
-from .forms import CustomerForm, SearchForm, SEARCH_FIELDS
+from .forms import CustomerForm, SearchForm, PRIVATE_FIELDS, SEARCH_FIELDS
 from .models import PlanReview
 from .portfolio import portfolio
-from .privacy import mask_account, mask_address, mask_phone
 from .serializers import CustomerSerializer, LoanSearchSerializer
 
 
@@ -40,15 +39,6 @@ def desk_loans(request, pk):
 @require_GET
 def loan_detail(request, pk):
     return render_loan_detail(request, *desk_loans(request, pk))
-
-
-PRIVATE_FIELDS = {
-    "phone": ("휴대폰번호", mask_phone),
-    "address": ("집주소", mask_address),
-    "work_address": ("직장주소", mask_address),
-    "account_number": ("계좌번호", mask_account),
-    "work_phone": ("직장 유선번호", mask_phone),
-}
 
 
 @login_required

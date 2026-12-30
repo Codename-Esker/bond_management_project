@@ -225,6 +225,43 @@ class CustomerPrivacyTests(LoanTestCase):
         self.client.force_login(self.other)
         self.assertEqual(self.client.post(url).status_code, 404)
 
+    def test_stars_in_company_and_bank(self):
+        data = {"company": "가상*직장", "bank_name": "가상*은행"}
+        response = self.client.post(self.url("customer_edit"), data)
+        self.assertEqual(response.status_code, 302)
+        self.customer.refresh_from_db()
+        self.assertEqual(self.customer.company, data["company"])
+        self.assertEqual(self.customer.bank_name, data["bank_name"])
+
+    def test_partial_edit_preserves_legacy_values(self):
+        self.customer.phone = "010-****-2222"
+        self.customer.account_number = "구계좌"
+        self.customer.work_address = "기존 주소 ****"
+        self.customer.save()
+        response = self.client.post(self.url("customer_edit"), {"company": "새직장"})
+        self.assertEqual(response.status_code, 302)
+        self.customer.refresh_from_db()
+        self.assertEqual(self.customer.company, "새직장")
+        self.assertEqual(self.customer.phone, "010-****-2222")
+        self.assertEqual(self.customer.account_number, "구계좌")
+        self.assertEqual(self.customer.work_address, "기존 주소 ****")
+
+    def test_partial_edit_without_existing_phone(self):
+        self.customer.phone = ""
+        self.customer.save()
+        response = self.client.post(self.url("customer_edit"), {"bank_name": "새은행"})
+        self.assertEqual(response.status_code, 302)
+        self.customer.refresh_from_db()
+        self.assertEqual(self.customer.phone, "")
+        self.assertEqual(self.customer.bank_name, "새은행")
+
+    def test_changed_numbers_still_validated(self):
+        for field, value in (("phone", ""), ("phone", "02-123"), ("account_number", "123--4")):
+            with self.subTest(field=field, value=value):
+                response = self.client.post(self.url("customer_edit"), {field: value})
+                self.assertEqual(response.status_code, 200)
+                self.assertIn(field, response.context["form"].errors)
+
     def test_masked_values_rejected(self):
         for field, value in (("phone", "010-****-2222"), ("address", "서울특별시 강남구 ****"),
                              ("work_address", "****"), ("work_phone", "031-***-4567"),
