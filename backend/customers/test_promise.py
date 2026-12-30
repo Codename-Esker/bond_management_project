@@ -23,11 +23,13 @@ class PromiseTests(TestCase):
             payment_day=1, repayment="분할", installment=10,
         )
         cls.url = reverse("add_call", args=[cls.loan.pk])
-        cls.data = dict(body="내일 30만원 입금 약속", receiver=cls.customer.phone,
+        cls.data = dict(body="내일 30만원 입금 약속",
                         promise_date="2099-12-31", promise_amount="300000", confirm_promise="on")
 
     def setUp(self):
         self.client.force_login(self.worker)
+        detail = self.client.get(reverse("loan_detail", args=[self.loan.pk]))
+        self.data = dict(self.data, receiver_token=detail.context["receiver_token"])
 
     def test_confirmation_required(self):
         self.client.post(self.url, dict(self.data, confirm_promise=""))
@@ -52,7 +54,7 @@ class PromiseTests(TestCase):
         self.assertFalse(self.loan.collection_entries.exists())
 
     def test_access_and_receiver(self):
-        self.client.post(self.url, dict(self.data, receiver="000"))
+        self.client.post(self.url, dict(self.data, receiver_token="000"))
         self.client.force_login(self.other)
         self.assertEqual(self.client.post(self.url, self.data).status_code, 404)
         self.assertFalse(self.loan.collection_entries.exists())

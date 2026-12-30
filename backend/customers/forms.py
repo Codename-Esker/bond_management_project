@@ -14,6 +14,13 @@ class CustomerForm(forms.ModelForm):
             "phone": forms.TextInput(attrs={"type": "tel", "aria-label": "휴대폰 번호"}),
         }
 
+    def clean(self):
+        data = super().clean()
+        for field, value in list(data.items()):
+            if "*" in value:
+                self.add_error(field, "마스킹된 값은 저장할 수 없습니다.")
+        return data
+
     def clean_phone(self):
         value = self.cleaned_data["phone"]
         match = re.fullmatch(r"(010)-?([0-9]{4})-?([0-9]{4})", value)

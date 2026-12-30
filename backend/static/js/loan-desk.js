@@ -50,6 +50,7 @@ desk.addEventListener("click", async (event) => {
     if (!link || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
     if (desk.querySelector("#body")?.value.trim() && !confirm("작성 중인 상담내용을 저장하지 않고 이동할까요?")) return;
+    resetCustomerPrivacy();
     pending?.abort();
     const controller = new AbortController();
     pending = controller;
@@ -62,6 +63,7 @@ desk.addEventListener("click", async (event) => {
             location.assign(response.url);
             return;
         }
+        resetCustomerPrivacy();
         const scroll = desk.querySelector("nav").scrollTop;
         desk.replaceChildren(...next.children);
         sortLoans();

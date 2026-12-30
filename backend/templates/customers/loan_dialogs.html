@@ -25,12 +25,13 @@
   <div class="report-head"><h2 id="credit-title">신용정보조회</h2><small>모의 조회</small><button type="button" data-close aria-label="닫기">×</button></div>
   <div class="report-body" data-url="{% url 'credit_report' loan.pk %}?view=dialog" aria-live="polite"></div>
 </dialog>
-<dialog id="edit-dialog" aria-labelledby="edit-title" {% if action == 'edit' %}data-initial{% endif %}>
+<dialog id="edit-dialog" aria-labelledby="edit-title" data-url="{% url 'customer_form' loan.pk %}">
   <h2 id="edit-title">고객 정보 수정</h2>
   <p>{{ loan.customer.name }} · {{ loan.customer.member_number }}</p>
-  <form method="post" action="{% url 'customer_edit' loan.pk %}">
+  <form method="post" autocomplete="off" action="{% url 'customer_edit' loan.pk %}" data-detail="{% url 'loan_detail' loan.pk %}">
     {% csrf_token %}
-    {{ form.as_p }}
-    <button type="submit">저장</button> <button type="button" data-close>취소</button>
+    <div data-fields></div>
+    <p role="status"></p>
+    <button type="submit" disabled>저장</button> <button type="button" data-close>취소</button>
   </form>
 </dialog>

@@ -165,7 +165,9 @@ class WorkEndpointTests(LoanTestCase):
         detail = reverse("loan_detail", args=[self.loan.pk])
         url = reverse("bank_import", args=[self.loan.pk])
         response = self.client.get(detail)
-        self.assertContains(response, "tel:01011112222")
+        self.assertNotContains(response, "tel:")
+        dial = reverse("customer_dial", args=[self.loan.pk])
+        self.assertEqual(self.client.post(dial).json(), {"number": "01011112222"})
         self.assertNotContains(response, url)
         self.assertEqual(self.client.get(url).status_code, 403)
         self.assertEqual(self.bank_preview({}).status_code, 403)
@@ -174,6 +176,7 @@ class WorkEndpointTests(LoanTestCase):
         self.customer.phone = "01012341234;x"
         self.customer.save()
         self.assertNotContains(self.client.get(detail), "tel:010")
+        self.assertEqual(self.client.post(dial).status_code, 400)
         self.client.force_login(self.manager)
         self.assertContains(self.client.get(detail), url)
         self.assertEqual(self.client.get(reverse("demo_file", args=[self.loan.pk])).status_code, 404)
@@ -528,10 +531,10 @@ class WorkEndpointTests(LoanTestCase):
         url = reverse("add_call", args=[self.loan.pk])
         with patch("customers.desk_tools.phone_line", return_value="02-000-0000"):
             self.client.post(url, {"body": "확인", "caller": "fake", "agent": "admin",
-                                   "receiver": self.customer.phone})
+                                   "receiver_token": self.client.get(reverse("loan_detail", args=[self.loan.pk])).context["receiver_token"]})
         call = self.loan.calls.get()
         self.assertEqual((call.caller, call.receiver, call.agent), ("02-000-0000", self.customer.phone, "worker"))
-        self.client.post(url, {"body": "새 상담", "receiver": "000"})
+        self.client.post(url, {"body": "새 상담", "receiver_token": "000"})
         self.assertEqual(self.loan.calls.count(), 1)
         self.assertContains(self.client.get(reverse("loan_detail", args=[self.loan.pk])), "02-000-0000")
         self.client.force_login(self.other)
