@@ -35,3 +35,12 @@
 .detail .panels section + section { border-left: 0; border-top: 1px solid var(--line); }
 .detail .panels section:last-child dl { grid-template-columns: repeat(auto-fit, minmax(min(100%, 205px), 1fr)); }
 .detail .phone { max-width: 100%; }
+.detail [data-values] button:not([data-open="edit-dialog"]) { padding: .2em .4em; vertical-align: middle; }
+.detail .reveal svg { display: block; }
+.detail .reveal[aria-pressed="true"] { background: var(--ink); }
+@media (min-width: 1600px) {
+  .detail .panels section[data-values] dl { grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); }
+}
+@media (max-height: 820px) {
+  #edit-dialog h2, #edit-dialog p { margin-block: .45em; }
+}

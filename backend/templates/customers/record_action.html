@@ -11,7 +11,7 @@
     {% if asset %}<h2>{{ asset.identifier }} · {{ asset.description }}</h2>{% endif %}
     {% if kind == "call" %}
       <strong>{{ record.created_at|date:"Y.m.d H:i:s" }} · {{ record.agent }}</strong>
-      <p>{{ record.caller|default:"업무번호 미설정" }} → {{ record.receiver }}</p>
+      <p>{{ record.caller|default:"업무번호 미설정" }} → {{ masked_receiver }}</p>
       {% if deleting %}<p>{{ record.body|linebreaksbr }}</p>{% endif %}
     {% endif %}
     <form method="post">

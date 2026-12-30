@@ -85,7 +85,8 @@ class PromiseScreenTests(TestCase):
         self.client.force_login(worker)
         today = timezone.localdate().isoformat()
         response = self.client.post(reverse("add_call", args=[loan.pk]), dict(body="오늘 30만원 입금 약속",
-            receiver=customer.phone, promise_date=today, promise_amount=300000, confirm_promise="on"), HTTP_X_CALL_FORM="1")
+            receiver_token=self.client.get(reverse("loan_detail", args=[loan.pk])).context["receiver_token"],
+            promise_date=today, promise_amount=300000, confirm_promise="on"), HTTP_X_CALL_FORM="1")
         self.assertContains(response, "약속대기")
         self.client.force_login(manager)
         url = reverse("bank_import", args=[loan.pk])

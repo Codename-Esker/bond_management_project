@@ -10,6 +10,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods
 
 from .access import assigned_loans
+from .privacy import mask_phone
 from .desk_tools import AssetForm, LienForm, PriceForm, asset_type
 from .models import MarketPrice, VehicleLien
 
@@ -100,5 +101,6 @@ def record_action(request, pk, kind, record_id, action):
             return redirect(back)
     return render(request, "customers/record_action.html", {
         "loan": loan, "record": record, "asset": asset, "title": title,
+        "masked_receiver": mask_phone(record.receiver) if kind == "call" else "",
         "kind": kind, "deleting": deleting, "form": form, "back": back,
     })

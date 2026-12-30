@@ -12,6 +12,7 @@ from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.crypto import constant_time_compare, salted_hmac
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_POST, require_http_methods
 
@@ -20,6 +21,7 @@ from .access import assigned_loans
 from .collection_log import EntryForm
 from .promise_status import for_loan
 from .forms import ScanForm
+from .privacy import mask_phone
 from .models import AccountStatement, CallNote, VehicleLien
 
 
@@ -40,6 +42,16 @@ def promise_note(pk):
     return f"전화 상담 #{pk} 등록 시 확인한 납입 약속"
 
 
+def receiver_token(user, loan):
+    snapshot = f"{user.pk}:{loan.pk}:{loan.customer_id}:{loan.customer.phone}"
+    return salted_hmac("customers.call.receiver", snapshot, algorithm="sha256").hexdigest()
+
+
+def dial_number(customer):
+    phone = customer.phone.replace("-", "").strip()
+    return phone if re.fullmatch(r"010[0-9]{8}", phone) else ""
+
+
 def call_context(request, loan, page=None):
     calls = Paginator(loan.calls.all(), 5).get_page(page or request.GET.get("calls"))
     # STEP 25에서 자동 생성한 상담 번호로만 연결한다. 메모에서 금액을 다시 추정하지 않는다.
@@ -51,11 +63,14 @@ def call_context(request, loan, page=None):
         if call.author_id == entry.author_id:
             entry.progress = statuses.get(entry.pk)
             call.promise = entry
-    phone = loan.customer.phone.replace("-", "").strip()
+    for call in calls:
+        call.masked_receiver = mask_phone(call.receiver)
     return {
         "asset_type": asset_type(loan),
         "caller": phone_line(request.user),
-        "dial_number": phone if re.fullmatch(r"010[0-9]{8}", phone) else "",
+        "can_dial": bool(dial_number(loan.customer)),
+        "masked_phone": mask_phone(loan.customer.phone),
+        "receiver_token": receiver_token(request.user, loan),
         "calls": calls,
     }
 
@@ -65,11 +80,11 @@ def call_context(request, loan, page=None):
 @require_POST
 @transaction.atomic
 def add_call(request, pk):
-    loan = get_object_or_404(assigned_loans(request.user), pk=pk)
+    loan = get_object_or_404(assigned_loans(request.user).select_for_update(), pk=pk)
     body = request.POST.get("body", "").strip()
     if not 1 <= len(body) <= 2000:
         messages.error(request, "통화내용을 1~2,000자로 입력해 주세요.")
-    elif request.POST.get("receiver") != loan.customer.phone:
+    elif not constant_time_compare(request.POST.get("receiver_token", ""), receiver_token(request.user, loan)):
         messages.error(request, "휴대폰번호가 변경되어 저장하지 않았습니다. 번호를 다시 확인하세요.")
     else:
         promise = None

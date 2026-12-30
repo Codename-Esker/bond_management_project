@@ -36,7 +36,8 @@ class RegistrationTests(TestCase):
 
     def test_inline(self):
         response = self.client.post(reverse("add_call", args=[self.loan.pk]), {
-            "body": "내일 30만원 입금 약속", "receiver": self.customer.phone,
+            "body": "내일 30만원 입금 약속", "receiver_token": self.client.get(
+                reverse("loan_detail", args=[self.loan.pk])).context["receiver_token"],
             "promise_date": "2099-01-01", "promise_amount": 250000, "confirm_promise": "on",
         }, HTTP_X_CALL_FORM="1")
         self.assertContains(response, "250,000원")

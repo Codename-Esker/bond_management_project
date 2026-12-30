@@ -4,6 +4,16 @@ import re
 from django import forms
 
 from .models import Adjustment, Customer
+from .privacy import mask_account, mask_address, mask_phone
+
+
+PRIVATE_FIELDS = {
+    "phone": ("휴대폰번호", mask_phone),
+    "address": ("집주소", mask_address),
+    "work_address": ("직장주소", mask_address),
+    "account_number": ("계좌번호", mask_account),
+    "work_phone": ("직장 유선번호", mask_phone),
+}
 
 
 class CustomerForm(forms.ModelForm):
@@ -14,8 +24,23 @@ class CustomerForm(forms.ModelForm):
             "phone": forms.TextInput(attrs={"type": "tel", "aria-label": "휴대폰 번호"}),
         }
 
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # 번호가 없는 기존 고객도 다른 항목을 수정할 수 있습니다.
+        if self.instance.pk and not self.instance.phone:
+            self.fields["phone"].required = False
+
+    def clean(self):
+        data = super().clean()
+        for field in PRIVATE_FIELDS:
+            if field in self.changed_data and "*" in data.get(field, ""):
+                self.add_error(field, "마스킹된 값은 저장할 수 없습니다.")
+        return data
+
     def clean_phone(self):
         value = self.cleaned_data["phone"]
+        if self.instance.pk and "phone" not in self.changed_data:
+            return value
         match = re.fullmatch(r"(010)-?([0-9]{4})-?([0-9]{4})", value)
         if not match:
             raise forms.ValidationError("휴대폰 번호를 010-0000-0000 형식으로 입력하세요.")
@@ -23,6 +48,8 @@ class CustomerForm(forms.ModelForm):
 
     def clean_account_number(self):
         value = self.cleaned_data["account_number"]
+        if self.instance.pk and "account_number" not in self.changed_data:
+            return value
         if value and not re.fullmatch(r"[0-9]+(?:-[0-9]+)*", value):
             raise forms.ValidationError("계좌번호에는 숫자와 하이픈을 입력하세요.")
         return value
